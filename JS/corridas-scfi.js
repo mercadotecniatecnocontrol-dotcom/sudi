@@ -80,7 +80,13 @@
         else if (pat.v20 === null) avisoPat = 'La medida volumétrica no tiene "Valor certificado" ni "Nominal (mL)" en SCFI → Equipos: no se puede calcular Vcmv.';
         const p0 = lado.pruebas || {};
         const ent = {};
-        GASTOS.forEach(([k]) => { const g = p0[k] || {}; ent[k] = { lc: g.lc || [], rep: g.rep || [], t: g.t || [], temp: g.temp || [], lect: g.lect || [] }; });
+        // Valores por default en una captura nueva: lectura del dispensario 20000 mL y E.Rep 0 (editables)
+        const nueva = !lado.pruebas;
+        GASTOS.forEach(([k]) => { const g = p0[k] || {}; ent[k] = { lc: g.lc || [], rep: g.rep || (nueva ? [0, 0, 0] : []), t: g.t || [], temp: g.temp || [], lect: g.lect || (nueva ? [20000, 20000, 20000] : []) }; });
+        // Rangos esperados capturados por el inspector en General (solo validan, no generan lecturas)
+        const rng = { lc: [num(inspeccion.lc_min), num(inspeccion.lc_max)], temp: [num(inspeccion.temp_min), num(inspeccion.temp_max)] };
+        const hayRango = rng.lc.some((x) => x !== null) || rng.temp.some((x) => x !== null);
+        const txtR = (r, u) => `${r[0] ?? '—'} a ${r[1] ?? '—'}${u}`;
         const dis = soloLectura ? 'disabled' : '';
 
         const wrap = document.createElement('div');
@@ -94,6 +100,8 @@
                 </div>
                 <div class="p-5 space-y-4">
                     ${avisoPat ? `<p class="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">${esc(avisoPat)}</p>` : ''}
+                    ${hayRango ? `<p class="text-[11px] text-gray-400">Rango esperado · LC: <b class="text-white">${txtR(rng.lc, ' div')}</b> · Temperatura: <b class="text-white">${txtR(rng.temp, ' °C')}</b></p>` : ''}
+                    <p id="c-fuera" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></p>
                     <div id="c-resumen" class="grid grid-cols-2 md:grid-cols-4 gap-2"></div>
                     ${GASTOS.map(([k, nom]) => `
                     <div class="border border-dark-700 rounded-xl overflow-x-auto">
@@ -120,8 +128,22 @@
         function leer() {
             wrap.querySelectorAll('[data-g]').forEach((el) => { ent[el.dataset.g][el.dataset.c][Number(el.dataset.n)] = el.value; });
         }
+        function marcarRango() {
+            let fuera = 0;
+            wrap.querySelectorAll('[data-c="lc"], [data-c="temp"]').forEach((el) => {
+                const [a, b] = rng[el.dataset.c]; const x = num(el.value);
+                const mal = x !== null && ((a !== null && x < a) || (b !== null && x > b));
+                el.classList.toggle('border-red-500', mal); el.classList.toggle('text-red-400', mal);
+                if (mal) fuera++;
+            });
+            const p = wrap.querySelector('#c-fuera');
+            p.classList.toggle('hidden', !fuera);
+            p.textContent = fuera ? `${fuera} lectura(s) fuera del rango esperado de LC o temperatura. Verifica que esté bien capturada.` : '';
+            return fuera;
+        }
         function refrescar() {
             leer();
+            marcarRango();
             res = calcular(ent, pat);
             GASTOS.forEach(([k]) => {
                 for (let n = 0; n < 3; n++) {

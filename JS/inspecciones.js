@@ -376,8 +376,15 @@
 
     // Columnas del SQL 0018 que la vista sudi_v_scfi_insp_lista no trae: se leen de la tabla y se combinan.
     let avisoSql0018 = false;
+    // Columnas del SQL 0022 (datos de campo del inspector y del visitado)
+    const COLS_0022 = 'inmovilizacion, fecha_orden_servicio, verificar_instrumentos, lc_min, lc_max, temp_min, temp_max, visitado';
+    let avisoSql0022 = false;
     async function conExtras(data) {
-        const { data: x, error } = await DB.sb.from('sudi_scfi_inspecciones').select('fecha_termino, tiempo_total_min, equipo_id').eq('id', data.id).single();
+        let { data: x, error } = await DB.sb.from('sudi_scfi_inspecciones').select(`fecha_termino, tiempo_total_min, equipo_id, ${COLS_0022}`).eq('id', data.id).single();
+        if (error && /inmovilizacion|fecha_orden_servicio|verificar_instrumentos|lc_m|temp_m|visitado/.test(error.message || '')) {
+            if (!avisoSql0022 && DB.esAdmin()) { avisoSql0022 = true; toast('Falta correr el SQL 0022 (inmovilización, rangos LC/temperatura y visitado).', 'warning'); }
+            ({ data: x, error } = await DB.sb.from('sudi_scfi_inspecciones').select('fecha_termino, tiempo_total_min, equipo_id').eq('id', data.id).single());
+        }
         if (error) {
             if (!avisoSql0018 && DB.esAdmin()) { avisoSql0018 = true; toast('Falta correr el SQL 0018 (fecha de término y tiempo total).', 'warning'); }
             return data;
@@ -427,7 +434,11 @@
             pintarEtapas(); pintarGeneral(); pintarBitacora(); pintarDocumentos();
             if (msg) toast(msg);
             return true;
-        } catch (err) { toast(err.message, 'error'); return false; }
+        } catch (err) {
+            const falta = /inmovilizacion|fecha_orden_servicio|verificar_instrumentos|lc_m|temp_m|visitado/.test(err.message || '');
+            toast(falta ? 'Falta correr el SQL 0022 en Supabase (falla de instalación, no del usuario).' : err.message, 'error');
+            return false;
+        }
     }
 
     // ---- General ----
@@ -452,6 +463,18 @@
                 <div><label class="${LB}">Equipo patrón</label><select id="g-equipo" ${ed} class="${IN}">${opcionesEquipos()}</select><p id="g-equipo-info" class="text-[11px] mt-1"></p></div>
                 <div><label class="${LB}">Instrumentos (mangueras)</label><input id="g-mangueras" type="number" min="0" ${ed} class="${IN}"></div>
 
+                <div class="col-span-2 md:col-span-4 mt-1 flex items-center gap-2 text-[11px] font-semibold text-emerald-400"><i class="ph ph-hard-hat"></i> DATOS DE CAMPO (INSPECTOR)</div>
+                <div><label class="${LB}">Inmovilización</label><select id="g-inmov" ${ed} class="${IN}"><option value="no">No</option><option value="si">Sí</option></select></div>
+                <div><label class="${LB}">Fecha de orden de servicio</label><input id="g-forden" type="date" ${ed} class="${IN}"></div>
+                <div><label class="${LB}">Verificar instrumentos</label><select id="g-verificar" ${ed} class="${IN}"><option value="todos">Todos</option><option value="seleccionados">Solo los seleccionados</option></select></div>
+                <div></div>
+                <div><label class="${LB}">LC mínimo (div)</label><select id="g-lcmin" ${ed} class="${IN}">${opcRango(-5, 5, 1)}</select></div>
+                <div><label class="${LB}">LC máximo (div)</label><select id="g-lcmax" ${ed} class="${IN}">${opcRango(-5, 5, 1)}</select></div>
+                <div><label class="${LB}">Temperatura mínima (°C)</label><select id="g-tmin" ${ed} class="${IN}">${opcRango(-10, 50, 1)}</select></div>
+                <div><label class="${LB}">Temperatura máxima (°C)</label><select id="g-tmax" ${ed} class="${IN}">${opcRango(-10, 50, 1)}</select></div>
+                <p class="col-span-2 md:col-span-4 -mt-1 text-[11px] text-gray-500">LC y temperatura son los rangos esperados en campo: en las corridas se marca en rojo cualquier lectura fuera de rango (no se generan lecturas, se capturan las reales).</p>
+                <div class="col-span-2 md:col-span-4 mt-1 flex items-center gap-2 text-[11px] font-semibold text-gray-400"><i class="ph ph-receipt"></i> COSTOS Y SEGUIMIENTO</div>
+
                 <div><label class="${LB}">Costo por instrumento c/IVA</label><input id="g-precio" type="number" min="0" step="0.01" ${ed} class="${IN}"></div>
                 <div><label class="${LB}">Viáticos</label><input id="g-viaticos" type="number" min="0" step="0.01" ${ed} class="${IN}"></div>
                 <div><label class="${LB}">Estatus</label><select id="g-estatus" ${admin} class="${IN}">${Object.entries(ESTATUS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></div>
@@ -473,6 +496,10 @@
         $('g-inspector').value = i.inspector_id || ''; $('g-realizo').value = i.realizo_id || '';
         $('g-tipo').value = i.tipo; $('g-fecha').value = i.fecha_inspeccion || '';
         $('g-hinicio').value = hhmm(i.hora_inicio); $('g-ftermino').value = i.fecha_termino || ''; $('g-hfin').value = hhmm(i.hora_fin);
+        $('g-inmov').value = i.inmovilizacion ? 'si' : 'no'; $('g-forden').value = i.fecha_orden_servicio || i.fecha_inspeccion || '';
+        $('g-verificar').value = i.verificar_instrumentos || 'todos';
+        $('g-lcmin').value = String(i.lc_min ?? -1); $('g-lcmax').value = String(i.lc_max ?? 1);
+        $('g-tmin').value = String(i.temp_min ?? 20); $('g-tmax').value = String(i.temp_max ?? 23);
         $('g-mangueras').value = i.mangueras ?? ''; $('g-precio').value = i.precio_por_manguera ?? ''; $('g-viaticos').value = i.viaticos ?? '';
         $('g-estatus').value = i.estatus; $('g-facturacion').value = i.facturacion; $('g-factura').value = i.factura || '';
         $('g-entregado').checked = !!i.dictamen_entregado;
@@ -505,6 +532,8 @@
                 const m = minutos();
                 if (m != null && m < 0) { toast('La fecha/hora de término es anterior al inicio.', 'error'); return; }
                 if ($('g-ftermino').value && $('g-fecha').value && $('g-ftermino').value < $('g-fecha').value) { toast('La fecha de término es anterior a la de inicio.', 'error'); return; }
+                if (num('g-lcmin') > num('g-lcmax')) { toast('El LC mínimo es mayor que el máximo.', 'error'); return; }
+                if (num('g-tmin') > num('g-tmax')) { toast('La temperatura mínima es mayor que la máxima.', 'error'); return; }
                 Object.assign(cambios, {
                     inspector_id: $('g-inspector').value || null, realizo_id: $('g-realizo').value || null, tipo: $('g-tipo').value,
                     equipo_id: $('g-equipo').value || null,
@@ -512,10 +541,59 @@
                     fecha_termino: $('g-ftermino').value || null, hora_fin: $('g-hfin').value || null, tiempo_total_min: m,
                     mangueras: num('g-mangueras'), precio_por_manguera: num('g-precio'),
                     viaticos: num('g-viaticos'), observaciones: $('g-obs').value.trim() || null,
+                    inmovilizacion: $('g-inmov').value === 'si', fecha_orden_servicio: $('g-forden').value || null,
+                    verificar_instrumentos: $('g-verificar').value,
+                    lc_min: num('g-lcmin'), lc_max: num('g-lcmax'), temp_min: num('g-tmin'), temp_max: num('g-tmax'),
                 });
                 if (cambios.estatus === 'programada' && cambios.hora_inicio) cambios.estatus = 'en_proceso';
             }
             actualizar(cambios, 'Verificación guardada.');
+        });
+        pintarDatosDictamen().catch((err) => toast(err.message, 'error'));
+    }
+
+    // ---- Datos para el dictamen (Calidad / Gestoría): visitado y domicilio de la estación ----
+    const opcRango = (a, b, paso) => { let o = ''; for (let x = a; x <= b; x += paso) o += `<option value="${x}">${x.toFixed(2)}</option>`; return o; };
+    async function pintarDatosDictamen() {
+        const i = actual;
+        const panel = document.querySelector('[data-panel="general"]');
+        const puede = DB.puedeEditar();
+        const dis = puede ? '' : 'disabled';
+        const box = document.createElement('form');
+        box.id = 'dic-form';
+        box.className = 'mt-6 border border-pink-500/30 bg-pink-500/5 rounded-xl p-4 grid grid-cols-2 md:grid-cols-4 gap-3';
+        box.innerHTML = `
+            <div class="col-span-2 md:col-span-4 flex items-center gap-2 text-[11px] font-semibold text-pink-400"><i class="ph ph-clipboard-text"></i> DATOS PARA EL DICTAMEN (CALIDAD · antes de generar el dictamen)</div>
+            <div class="col-span-2"><label class="${LB}">Nombre del visitado / solicitante</label><input id="d-visitado" ${dis} class="${IN}" placeholder="Encargado de la estación"></div>
+            <div class="col-span-2"><label class="${LB}">Dirección (calle y número)</label><input id="d-direccion" ${dis} class="${IN}"></div>
+            <div><label class="${LB}">Colonia</label><input id="d-colonia" ${dis} class="${IN}"></div>
+            <div><label class="${LB}">C.P.</label><input id="d-cp" ${dis} class="${IN}"></div>
+            <div><label class="${LB}">Municipio</label><input id="d-municipio" ${dis} class="${IN}"></div>
+            <div><label class="${LB}">Estado</label><input id="d-estado" ${dis} class="${IN}"></div>
+            <p class="col-span-2 md:col-span-3 text-[11px] text-gray-500">La dirección se guarda en el catálogo de la estación (también la usan el Portal y la Solicitud). Razón social, RFC, PL, dispensarios y mangueras se capturan en Catálogos → Clientes → Estaciones.</p>
+            ${puede ? `<div class="flex justify-end items-end"><button type="submit" class="${BTN} bg-pink-500 text-white hover:bg-pink-400"><i class="ph ph-floppy-disk"></i> Guardar datos</button></div>` : ''}`;
+        panel.appendChild(box);
+        let est = {};
+        if (i.estacion_id) {
+            const r = await DB.sb.from('estaciones_servicio').select('id, direccion, colonia, codigo_postal, municipio, estado, encargado').eq('id', i.estacion_id).maybeSingle();
+            est = r.data || {};
+        }
+        if (!document.body.contains(box)) return;
+        $('d-visitado').value = i.visitado || est.encargado || '';
+        $('d-direccion').value = est.direccion || ''; $('d-colonia').value = est.colonia || ''; $('d-cp').value = est.codigo_postal || '';
+        $('d-municipio').value = est.municipio || ''; $('d-estado').value = est.estado || '';
+        box.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const val = (id) => $(id).value.trim() || null;
+            try {
+                if (i.estacion_id) {
+                    const { error } = await DB.sb.from('estaciones_servicio').update({
+                        direccion: val('d-direccion'), colonia: val('d-colonia'), codigo_postal: val('d-cp'), municipio: val('d-municipio'), estado: val('d-estado'),
+                    }).eq('id', i.estacion_id);
+                    if (error) throw new Error('No se pudo guardar la dirección de la estación: ' + DB.mensajeError(error));
+                }
+                await actualizar({ visitado: val('d-visitado') }, 'Datos para el dictamen guardados.');
+            } catch (err) { toast(err.message, 'error'); }
         });
     }
 

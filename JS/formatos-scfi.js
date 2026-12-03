@@ -77,7 +77,7 @@
     }
     const lugar = (est) => [est.municipio, est.estado].filter(Boolean).join(', ');
     const nombreInspector = (d) => d.inspector?.nombre_completo || d.i.inspector || d.i.realizo || '';
-    const visitado = (d) => d.est.encargado || d.cli.representante || '';
+    const visitado = (d) => d.i.visitado || d.est.encargado || d.cli.representante || '';
     const permiso = (d) => d.i.permiso || d.est.permiso || '';
     const noEstacion = (d) => d.i.numero_estacion || d.est.numero_estacion || '';
 
@@ -238,6 +238,14 @@
     const repNom = (vol) => 20 + 2 * vnL(vol);
     const vacio = (x) => x === null || x === undefined || x === '';
 
+    // Promedio por columna de los 3 gastos (fila "PROMEDIOS EN RESULTADOS" del formato)
+    function promedio(p, campo, n) {
+        return Array.from({ length: n }, (_, k) => {
+            const xs = ['max', 'med', 'min'].map((g) => p[g]?.[campo]?.[k]).filter((x) => x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x))).map(Number);
+            return xs.length ? Number((xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2)) : null;
+        });
+    }
+
     // Bloque de pruebas metrológicas por lado. Usa x.pruebas si existe; si no, celdas en blanco.
     function bloqueMetrologico(d, l) {
         const vol = instPatron(d.equipo, 'volumetrico');
@@ -255,6 +263,7 @@
             <tr><th rowspan="2">Gastos</th><th colspan="3">Lc Div 10ml</th><th colspan="3">E. Rep. ml</th><th colspan="3">T(Min)</th><th colspan="3">T(ºC)</th><th colspan="6">(Dispensario)(mL)</th><th colspan="3">Vcmv</th><th colspan="3">qv. L/Min</th></tr>
             <tr>${['Lc 1', 'Lc 2', 'Lc 3', '1', '2', '3', '1', '2', '3', '1', '2', '3', '1', 'Dif', '2', 'Dif', '3', 'Dif', '1', '2', '3', '1', '2', '3'].map((h) => `<th>${h}</th>`).join('')}</tr>
             ${G.map(([k, n]) => { const g = p[k] || {}; return `<tr><td style="text-align:left">${n}</td>${celdas(g.lc, 3)}${celdas(g.rep, 3)}${celdas(g.t, 3)}${celdas(g.temp, 3)}${celdas(g.disp, 6)}${celdas(g.vcmv, 3)}${celdas(g.qv, 3)}</tr>`; }).join('')}
+            <tr><td colspan="13" style="text-align:right;font-weight:bold">PROMEDIOS EN RESULTADOS</td>${celdas(promedio(p, 'disp', 6), 6)}${celdas(promedio(p, 'vcmv', 3), 3)}${celdas(promedio(p, 'qv', 3), 3)}</tr>
             <tr><td colspan="25" style="text-align:left">Error en prueba de repetibilidad: <b>${v(p.rep_resultado ?? rep)}</b> ${ev(p.rep_resultado, rep) || ''} &nbsp;&nbsp; Errores máximos tolerados +/-: <b>${v(emt)}</b> ${p.e_max !== undefined ? ev(p.e_max, emt) : ''}</td></tr>
         </table>`;
     }

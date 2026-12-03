@@ -84,7 +84,7 @@
         const dis = soloLectura ? 'disabled' : '';
 
         const wrap = document.createElement('div');
-        wrap.className = 'fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-start justify-center p-3 overflow-y-auto';
+        wrap.className = 'fixed inset-0 z-[100000] bg-black/70 backdrop-blur-sm flex items-start justify-center p-3 overflow-y-auto';
         wrap.innerHTML = `
             <div class="bg-dark-800 border border-dark-700 rounded-2xl w-full max-w-4xl my-4">
                 <div class="flex items-center justify-between px-5 py-4 border-b border-dark-700">

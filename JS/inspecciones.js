@@ -31,6 +31,10 @@
     const fmtDuracion = (m) => (m == null ? '—' : m < 0 ? 'Término antes del inicio' : `${Math.floor(m / 60)} h ${m % 60} min`);
     const fmtFolio = (tipo, f) => (window.SUDIHolo ? SUDIHolo.fmtFolio(tipo, f) : String(f ?? ''));
     const leerFolio = (t) => { const d = String(t ?? '').replace(/\D/g, ''); return d ? Number(d) : null; };
+    // Fecha/hora local actuales (para la hora de término automática)
+    const p2 = (n) => String(n).padStart(2, '0');
+    const ahoraHHMM = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+    const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 
     const TIPOS = {
         periodica_1: 'Periódica 1er periodo', periodica_2: 'Periódica 2do periodo',
@@ -64,6 +68,7 @@
     let equipos = [];               // equipos patrón activos (sudi_scfi_equipos)
     let actual = null;              // inspección abierta (fila de la vista)
     let lados = [];                 // lados en edición
+    let ladosSinGuardar = false;    // hay cambios en Lados que aún no se guardan (el dictamen no los ve)
     let foliosInsp = { flexograma: [], inicial: [], distintivo: [], precinto: [] };
 
     // ---------------------------------------------------------------
@@ -516,6 +521,12 @@
         $('g-motivo').value = i.cancelada_motivo || ''; $('g-obs').value = i.observaciones || '';
         const motivo = () => $('g-motivo-wrap').classList.toggle('hidden', $('g-estatus').value !== 'cancelada');
         motivo(); $('g-estatus').addEventListener('change', motivo);
+        $('g-estatus').addEventListener('change', () => {
+            if ($('g-estatus').value !== 'terminada' || $('g-hfin').disabled) return;
+            if (!$('g-ftermino').value) $('g-ftermino').value = hoyISO();
+            if (!$('g-hfin').value) { $('g-hfin').value = ahoraHHMM(); toast('Se puso la hora de término actual. Ajústala si no es correcta y da Guardar.'); }
+            pintarTotal();
+        });
         const minutos = () => minutosEntre($('g-fecha').value, $('g-hinicio').value, $('g-ftermino').value, $('g-hfin').value);
         const pintarTotal = () => { const m = minutos(); $('g-total').textContent = fmtDuracion(m); $('g-total').classList.toggle('text-red-400', m != null && m < 0); };
         pintarTotal();
@@ -640,6 +651,7 @@
     async function pintarLados() {
         const panel = document.querySelector('[data-panel="lados"]');
         if (!lados) {
+            ladosSinGuardar = false;
             panel.innerHTML = '<p class="text-sm text-gray-500"><i class="ph ph-spinner animate-spin"></i> Cargando lados...</p>';
             try { await Promise.all([cargarLados(), cargarFoliosInspector()]); } catch (err) { panel.innerHTML = `<p class="text-red-400 text-sm">${esc(err.message)}</p>`; return; }
         }
@@ -657,6 +669,7 @@
                     <button type="button" id="l-llenar" class="${BTN2}"><i class="ph ph-magic-wand"></i> Llenar folios</button>
                     <button type="button" id="l-guardar" class="${BTNY}"><i class="ph ph-floppy-disk"></i> Guardar lados</button></div>`}
             </div>
+            ${!ro ? `<p id="l-singuardar" class="${ladosSinGuardar ? '' : 'hidden '}mb-3 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/40 rounded-lg px-3 py-2"><i class="ph ph-warning"></i> <b>Cambios sin guardar.</b> Da "Guardar lados": mientras no se guarden, el dictamen sale sin instrumentos, los folios no se marcan como usados y no se pueden capturar corridas.</p>` : ''}
             <datalist id="dl-flex">${foliosInsp[flexTipo].slice(0, 500).map((f) => `<option value="${fmtFolio(flexTipo, f)}">`).join('')}</datalist>
             <datalist id="dl-dist">${foliosInsp.distintivo.slice(0, 500).map((f) => `<option value="${fmtFolio('distintivo', f)}">`).join('')}</datalist>
             <datalist id="dl-prec">${foliosInsp.precinto.slice(0, 500).map((f) => `<option value="${fmtFolio('precinto', f)}">`).join('')}</datalist>
@@ -688,11 +701,19 @@
             <p class="text-[11px] text-gray-500 mt-3">Al guardar, los folios quedan como <b>usados</b> con este dictamen (${esc(actual.folio)}) y ligados a su manguera. Si quitas un lado, sus folios regresan al inspector. Las corridas se capturan por lado ya guardado.</p>`;
         panel.querySelectorAll('[data-corridas]').forEach((b) => b.addEventListener('click', () => abrirCorridas(Number(b.dataset.corridas), ro)));
         if (ro) return;
-        $('l-agregar').addEventListener('click', () => { leerLados(); lados.push({ lado: siguienteLado(), resultado: 'aprueba', flexograma: '', distintivo: '', precinto: '', dispensario: '', combustible: '', marca: '', modelo: '', serie: '' }); pintarLados(); });
+        panel.querySelector('table')?.addEventListener('input', () => { ladosSinGuardar = true; $('l-singuardar')?.classList.remove('hidden'); });
+        $('l-agregar').addEventListener('click', () => {
+            leerLados();
+            const ult = lados[lados.length - 1] || {};
+            lados.push({ lado: siguienteLado(), resultado: 'aprueba', flexograma: '', distintivo: '', precinto: '', dispensario: ult.dispensario || '', combustible: '', marca: ult.marca || '', modelo: ult.modelo || '', serie: ult.serie || '' });
+            llenarFolios({ silencioso: true });
+            ladosSinGuardar = true;
+            pintarLados();
+        });
         $('l-cargar').addEventListener('click', cargarDeEstacion);
         $('l-llenar').addEventListener('click', llenarFolios);
         $('l-guardar').addEventListener('click', guardarLados);
-        panel.querySelectorAll('[data-quitar]').forEach((b) => b.addEventListener('click', () => { leerLados(); lados.splice(Number(b.dataset.quitar), 1); pintarLados(); }));
+        panel.querySelectorAll('[data-quitar]').forEach((b) => b.addEventListener('click', () => { leerLados(); lados.splice(Number(b.dataset.quitar), 1); ladosSinGuardar = true; pintarLados(); }));
     }
 
     // ---- Corridas metrológicas por lado (JS/corridas-scfi.js, SQL 0021) ----
@@ -742,25 +763,101 @@
         });
     }
 
+    // Trae dispensarios y mangueras de la estación; deja elegir cuáles se calibran (como en el SUDI anterior)
+    // y propone en automático flexograma, distintivo y precinto con los folios del inspector.
     async function cargarDeEstacion() {
         if (!actual.estacion_id) { toast('La verificación no tiene estación.', 'error'); return; }
         try {
             const m = await DB.listar('sudi_v_estacion_mangueras', { filtros: { estacion_id: actual.estacion_id }, orden: ['dispensario', 'orden'] });
             if (!m.length) { toast('La estación no tiene dispensarios capturados. Agrégalos en Catálogos → Clientes → Estaciones, o captura los lados aquí.', 'warning'); return; }
             leerLados();
+            const elegidas = await elegirMangueras(m);
+            if (!elegidas) return;
             const prev = lados;
-            lados = m.map((x) => {
+            lados = elegidas.map((x) => {
                 const ya = prev.find((p) => p.manguera_id === x.manguera_id);
                 return ya || { manguera_id: x.manguera_id, dispensario: x.dispensario, lado: x.lado, combustible: x.combustible, marca: x.marca || '', modelo: x.modelo || '', serie: x.serie || '', resultado: 'aprueba', flexograma: '', distintivo: '', precinto: '' };
             });
+            const n = llenarFolios({ silencioso: true });
+            ladosSinGuardar = true;
             pintarLados();
-            toast(`${m.length} lado(s) cargados de la estación.`);
+            toast(`${lados.length} lado(s) cargados${n ? ` y ${n} folio(s) propuestos` : ''}. Revisa y da "Guardar lados".`);
         } catch (err) { toast(err.message, 'error'); }
     }
 
+    // Selector de dispensarios / mangueras. Resuelve con la lista elegida o null si se cancela.
+    function elegirMangueras(m) {
+        return new Promise((resolver) => {
+            const yaIds = new Set((lados || []).map((l) => l.manguera_id).filter(Boolean));
+            const marcadaIni = (x) => (yaIds.size ? yaIds.has(x.manguera_id) : true);
+            const grupos = [];
+            m.forEach((x, i) => {
+                const k = `${x.dispensario ?? ''}|${x.serie ?? ''}`;
+                let g = grupos.find((y) => y.k === k);
+                if (!g) { g = { k, dispensario: x.dispensario, serie: x.serie, marca: x.marca, modelo: x.modelo, items: [] }; grupos.push(g); }
+                g.items.push({ ...x, i });
+            });
+            const wrap = document.createElement('div');
+            wrap.className = 'fixed inset-0 z-[100000] bg-black/70 backdrop-blur-sm flex items-start justify-center p-3 overflow-y-auto';
+            wrap.innerHTML = `
+                <div class="bg-dark-800 border border-dark-700 rounded-2xl w-full max-w-3xl my-4">
+                    <div class="flex items-center justify-between px-5 py-4 border-b border-dark-700">
+                        <div><p class="text-white font-bold">Dispensarios y mangueras a calibrar</p>
+                            <p class="text-[11px] text-gray-400">Marca el dispensario completo o solo las mangueras que se van a verificar.</p></div>
+                        <button type="button" data-m-cerrar class="text-gray-400 hover:text-white text-xl"><i class="ph ph-x"></i></button>
+                    </div>
+                    <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto">
+                        ${grupos.map((g, gi) => `
+                        <div class="border border-dark-700 rounded-xl">
+                            <label class="flex items-center gap-3 px-4 py-2.5 bg-dark-900 rounded-t-xl cursor-pointer">
+                                <input type="checkbox" data-g="${gi}" class="accent-yellow-500 w-4 h-4">
+                                <span class="text-sm text-white font-semibold">Dispensario ${esc(g.dispensario ?? '—')}</span>
+                                <span class="text-[11px] text-gray-400">${esc(g.marca || '')} ${esc(g.modelo || '')} · Serie ${esc(g.serie || '—')} · ${g.items.length} manguera(s)</span>
+                            </label>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-2 p-3">
+                                ${g.items.map((x) => `<label class="flex items-center gap-2 text-xs text-gray-300 bg-dark-900/60 border border-dark-700 rounded-lg px-3 py-2 cursor-pointer">
+                                    <input type="checkbox" data-m="${x.i}" data-mg="${gi}" ${marcadaIni(x) ? 'checked' : ''} class="accent-yellow-500 w-4 h-4">
+                                    <span><b class="text-white">Lado ${esc(x.lado || '—')}</b> · ${esc(x.combustible || '')}</span></label>`).join('')}
+                            </div>
+                        </div>`).join('')}
+                    </div>
+                    <div class="flex items-center justify-between gap-2 px-5 py-4 border-t border-dark-700">
+                        <p id="m-cuenta" class="text-xs text-gray-400"></p>
+                        <div class="flex gap-2">
+                            <button type="button" data-m-cerrar class="px-4 py-2 text-sm rounded-lg font-semibold bg-dark-900 border border-dark-700 text-gray-300 hover:text-white">Cancelar</button>
+                            <button type="button" id="m-ok" class="px-4 py-2 text-sm rounded-lg font-semibold bg-brand-yellow text-dark-900 hover:bg-yellow-400 inline-flex items-center gap-2"><i class="ph ph-check"></i> Cargar seleccionadas</button>
+                        </div>
+                    </div>
+                </div>`;
+            document.body.appendChild(wrap);
+            const cajasDe = (gi) => [...wrap.querySelectorAll(`[data-mg="${gi}"]`)];
+            const refrescar = () => {
+                grupos.forEach((g, gi) => {
+                    const c = cajasDe(gi), on = c.filter((x) => x.checked).length;
+                    const gb = wrap.querySelector(`[data-g="${gi}"]`);
+                    gb.checked = on === c.length; gb.indeterminate = on > 0 && on < c.length;
+                });
+                const n = wrap.querySelectorAll('[data-m]:checked').length;
+                wrap.querySelector('#m-cuenta').textContent = `${n} de ${m.length} manguera(s) seleccionadas`;
+            };
+            wrap.addEventListener('change', (e) => {
+                if (e.target.matches('[data-g]')) cajasDe(e.target.dataset.g).forEach((x) => { x.checked = e.target.checked; });
+                refrescar();
+            });
+            const fin = (v) => { wrap.remove(); resolver(v); };
+            wrap.querySelectorAll('[data-m-cerrar]').forEach((b) => b.addEventListener('click', () => fin(null)));
+            wrap.querySelector('#m-ok').addEventListener('click', () => {
+                const sel = [...wrap.querySelectorAll('[data-m]:checked')].map((x) => m[Number(x.dataset.m)]);
+                if (!sel.length) { toast('Elige al menos una manguera.', 'warning'); return; }
+                fin(sel);
+            });
+            refrescar();
+        });
+    }
+
     // Llena los lados vacíos con los folios más bajos del inspector
-    function llenarFolios() {
-        leerLados();
+    function llenarFolios({ silencioso = false } = {}) {
+        if (!silencioso) leerLados();
         const flexTipo = actual.tipo === 'inicial' ? 'inicial' : 'flexograma';
         const usados = { f: new Set(lados.map((l) => l.flexograma).filter(Boolean)), d: new Set(lados.map((l) => l.distintivo).filter(Boolean)), p: new Set(lados.map((l) => l.precinto).filter(Boolean)) };
         const libres = { f: foliosInsp[flexTipo].filter((x) => !usados.f.has(x)), d: foliosInsp.distintivo.filter((x) => !usados.d.has(x)), p: foliosInsp.precinto.filter((x) => !usados.p.has(x)) };
@@ -770,8 +867,11 @@
             if (l.distintivo === '' && libres.d.length) { l.distintivo = libres.d.shift(); n++; }
             if (l.precinto === '' && libres.p.length) { l.precinto = libres.p.shift(); n++; }
         });
+        if (silencioso) return n;
+        if (n) ladosSinGuardar = true;
         pintarLados();
         toast(n ? `${n} folio(s) propuestos. Revísalos y da "Guardar lados".` : 'No hay folios libres del inspector para llenar.', n ? 'success' : 'warning');
+        return n;
     }
 
     async function guardarLados() {
@@ -814,7 +914,7 @@
             </div>
             <form id="bit-form" class="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div><label class="${LB}">Hora de inicio</label><input id="b-inicio" type="time" ${ro} class="${IN}" value="${hhmm(i.hora_inicio)}"></div>
-                <div><label class="${LB}">Hora final</label><input id="b-fin" type="time" ${ro} class="${IN}" value="${hhmm(i.hora_fin)}"></div>
+                <div><label class="${LB}">Hora final</label><div class="flex gap-1"><input id="b-fin" type="time" ${ro} class="${IN}" value="${hhmm(i.hora_fin)}">${ro ? '' : '<button type="button" id="b-ahora" class="px-2 rounded-lg text-xs font-semibold bg-dark-900 border border-dark-700 text-gray-300 hover:text-white" title="Poner la hora actual">Ahora</button>'}</div></div>
                 <div class="flex items-end"><label class="flex items-center gap-2 text-sm text-gray-300 pb-2"><input id="b-fisico" type="checkbox" ${ro} ${i.dictamen_entregado ? 'checked' : ''} class="accent-yellow-500 w-4 h-4"> Dictamen entregado en físico</label></div>
                 <div class="flex items-end"><label class="flex items-center gap-2 text-sm text-gray-300 pb-2"><input id="b-tarde" type="checkbox" ${ro} ${i.evidencia_fuera_tiempo || i.evidencias_tarde ? 'checked' : ''} class="accent-yellow-500 w-4 h-4"> Fotos/videos fuera de tiempo</label></div>
                 <div class="col-span-2"><label class="${LB}">Cambios (quién modificó qué)</label><textarea id="b-cambios" rows="2" ${ro} class="${IN}" placeholder="Ej. ROBERTO MODIFICA C.P.">${esc(i.cambios || '')}</textarea></div>
@@ -822,12 +922,15 @@
                 <p class="col-span-2 md:col-span-4 text-[11px] text-gray-500">Ubicación: ${esc(i.estacion_municipio || '—')} · Tipo de revisión: ${TIPOS[i.tipo] || i.tipo} · Evidencias: ${fmtNum(i.evidencias)}${i.evidencias_tarde ? ` (${i.evidencias_tarde} subidas después del día siguiente)` : ''}</p>
                 ${ro ? '' : `<div class="col-span-2 md:col-span-4 flex justify-end"><button type="submit" class="${BTNY}"><i class="ph ph-floppy-disk"></i> Guardar bitácora</button></div>`}
             </form>`;
+        $('b-ahora')?.addEventListener('click', () => { $('b-fin').value = ahoraHHMM(); });
         $('bit-form').addEventListener('submit', (e) => {
             e.preventDefault();
-            const m = minutosEntre(actual.fecha_inspeccion, $('b-inicio').value, actual.fecha_termino, $('b-fin').value);
+            // Si no hay fecha de término, se toma la del día de la verificación (o hoy) para que el tiempo total y General queden completos
+            const fTerm = actual.fecha_termino || ($('b-fin').value ? (actual.fecha_inspeccion || hoyISO()) : null);
+            const m = minutosEntre(actual.fecha_inspeccion, $('b-inicio').value, fTerm, $('b-fin').value);
             if (m != null && m < 0) { toast('La hora final es anterior a la de inicio (revisa la fecha de término en General).', 'error'); return; }
             actualizar({
-                hora_inicio: $('b-inicio').value || null, hora_fin: $('b-fin').value || null, tiempo_total_min: m,
+                hora_inicio: $('b-inicio').value || null, hora_fin: $('b-fin').value || null, fecha_termino: fTerm, tiempo_total_min: m,
                 dictamen_entregado: $('b-fisico').checked, evidencia_fuera_tiempo: $('b-tarde').checked,
                 cambios: $('b-cambios').value.trim() || null, observaciones: $('b-notas').value.trim() || null,
                 estatus: actual.estatus === 'programada' && $('b-inicio').value ? 'en_proceso' : actual.estatus,
@@ -1024,7 +1127,16 @@
                 App.confirmAction({
                     title: 'Cerrar verificación', danger: false, confirmLabel: 'Cerrar',
                     message: `Se cerrará ${actual.folio}. Ya no se podrán cambiar lados ni bitácora sin que un gerente la reabra. ¿Continuar?`,
-                    onConfirm: () => actualizar({ cerrada: true, etapa_final: true }, 'Verificación cerrada.'),
+                    onConfirm: () => {
+                        const cambios = { cerrada: true, etapa_final: true };
+                        if (!actual.hora_fin) {
+                            cambios.fecha_termino = actual.fecha_termino || hoyISO();
+                            cambios.hora_fin = ahoraHHMM();
+                            const m = minutosEntre(actual.fecha_inspeccion, hhmm(actual.hora_inicio), cambios.fecha_termino, cambios.hora_fin);
+                            if (m != null && m >= 0) cambios.tiempo_total_min = m;
+                        }
+                        return actualizar(cambios, cambios.hora_fin ? `Verificación cerrada. Hora de término: ${cambios.hora_fin}.` : 'Verificación cerrada.');
+                    },
                 });
             }
             if (e.target.closest('#det-reabrir')) actualizar({ cerrada: false, estatus: 'en_proceso' }, 'Verificación reabierta.');

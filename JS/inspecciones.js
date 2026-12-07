@@ -862,10 +862,18 @@
         const usados = { f: new Set(lados.map((l) => l.flexograma).filter(Boolean)), d: new Set(lados.map((l) => l.distintivo).filter(Boolean)), p: new Set(lados.map((l) => l.precinto).filter(Boolean)) };
         const libres = { f: foliosInsp[flexTipo].filter((x) => !usados.f.has(x)), d: foliosInsp.distintivo.filter((x) => !usados.d.has(x)), p: foliosInsp.precinto.filter((x) => !usados.p.has(x)) };
         let n = 0;
+        // Flexograma y distintivo: uno por lado (manguera). Precinto: uno por dispensario (los lados del mismo dispensario lo comparten), como en el SUDI anterior.
+        const disp = (l) => `${String(l.dispensario ?? '').trim().toUpperCase()}|${String(l.serie ?? '').trim().toUpperCase()}`;
+        const precDisp = {};
+        lados.forEach((l) => { if (l.precinto !== '' && !precDisp[disp(l)]) precDisp[disp(l)] = l.precinto; });
         lados.forEach((l) => {
             if (l.flexograma === '' && libres.f.length) { l.flexograma = libres.f.shift(); n++; }
             if (l.distintivo === '' && libres.d.length) { l.distintivo = libres.d.shift(); n++; }
-            if (l.precinto === '' && libres.p.length) { l.precinto = libres.p.shift(); n++; }
+            if (l.precinto === '') {
+                const k = disp(l);
+                if (!precDisp[k] && libres.p.length) precDisp[k] = libres.p.shift();
+                if (precDisp[k]) { l.precinto = precDisp[k]; n++; }
+            }
         });
         if (silencioso) return n;
         if (n) ladosSinGuardar = true;

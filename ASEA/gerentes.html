@@ -1,4 +1,4 @@
-﻿<html lang="es" class="dark"><head></head><body class="bg-dark-900 text-gray-300 font-sans h-screen flex overflow-hidden antialiased">﻿
+<html lang="es" class="dark"><head></head><body class="bg-dark-900 text-gray-300 font-sans h-screen flex overflow-hidden antialiased">﻿
 
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -197,6 +197,7 @@
             <div><label class="lbl">Nombre completo *</label><input id="g-nombre" class="inp" autocomplete="off" placeholder="Ej. Ricardo Salvador Moriel Sáenz"></div>
             <div><label class="lbl">Tipo *</label>
                 <select id="g-tipo" class="inp"><option>Gerente técnico</option><option>Gerente técnico sustituto</option></select></div>
+            <div><label class="lbl">No. de identificación (sale en el Dictamen)</label><input id="g-ident" class="inp" autocomplete="off" placeholder="Clave de elector / INE"></div>
             <div class="flex justify-end gap-3 pt-2">
                 <button data-modal-close="" class="px-4 py-2 text-sm rounded-lg text-gray-300 hover:bg-dark-700">Cancelar</button>
                 <button id="g-guardar" class="px-5 py-2 text-sm rounded-lg font-medium text-dark-900 bg-brand-yellow hover:bg-yellow-400">Guardar</button>
@@ -286,6 +287,7 @@
                 $('g-titulo').textContent = g ? 'Editar gerente' : 'Nuevo gerente';
                 $('g-nombre').value = g?.nombre || '';
                 $('g-tipo').value = g?.tipo || 'Gerente técnico';
+                $('g-ident').value = g?.identificacion || '';
                 $('g-nombre').classList.remove('err');
                 App.openModal('modal-gerente');
                 setTimeout(() => $('g-nombre').focus(), 150);
@@ -295,7 +297,7 @@
                 const nombre = $('g-nombre').value.trim().replace(/\s+/g, ' ');
                 if (!nombre) { $('g-nombre').classList.add('err'); toast('Escribe el nombre.', 'error'); return; }
                 if (gerentes.some((g) => g.id !== editando?.id && norm(g.nombre) === norm(nombre))) { $('g-nombre').classList.add('err'); toast('Ese gerente ya existe.', 'warning'); return; }
-                const fila = { nombre, tipo: $('g-tipo').value };
+                const fila = { nombre, tipo: $('g-tipo').value, identificacion: $('g-ident').value.trim() || null };
                 App.withLoading($('g-guardar'), {
                     task: async () => {
                         try {

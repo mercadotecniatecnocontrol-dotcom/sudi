@@ -1,4 +1,4 @@
-﻿<html lang="es" class="dark"><head></head><body class="bg-dark-900 text-gray-300 font-sans h-screen flex overflow-hidden antialiased">﻿
+<html lang="es" class="dark"><head></head><body class="bg-dark-900 text-gray-300 font-sans h-screen flex overflow-hidden antialiased">﻿
 
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -199,7 +199,7 @@
     <!-- Modal: Inspección -->
     <div id="modal-insp" data-modal="" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4">
         <div class="modal-backdrop absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
-        <div class="modal-panel relative bg-dark-800 border border-dark-700 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
+        <div class="modal-panel relative bg-dark-800 border border-dark-700 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col">
             <div class="flex items-center justify-between px-6 py-5 border-b border-dark-700">
                 <div class="min-w-0">
                     <h3 class="text-white font-bold text-xl flex items-center gap-2"><i class="ph ph-clipboard-text text-brand-yellow"></i> <span id="i-titulo">Inspección</span></h3>
@@ -207,7 +207,16 @@
                 </div>
                 <button data-modal-close="" class="text-gray-500 hover:text-white"><i class="ph ph-x text-xl"></i></button>
             </div>
+            <div id="i-tabs" class="flex gap-1 px-4 pt-3 border-b border-dark-700 overflow-x-auto text-sm">
+                <button data-tab="general" class="tab activo"><i class="ph ph-clipboard-text"></i> General</button>
+                <button data-tab="configurar" class="tab"><i class="ph ph-gear"></i> Configurar</button>
+                <button data-tab="checklist" class="tab"><i class="ph ph-list-checks"></i> Checklist</button>
+                <button data-tab="testigos" class="tab"><i class="ph ph-users-three"></i> Testigos</button>
+                <button data-tab="documentos" class="tab"><i class="ph ph-files"></i> Documentos</button>
+                <button data-tab="formatos" class="tab"><i class="ph ph-file-pdf"></i> PDFs</button>
+            </div>
             <div class="p-6 overflow-y-auto space-y-5">
+              <div data-pane="general" class="space-y-5">
                 <div id="i-info" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div><label class="lbl">Fecha y hora de inicio</label>
@@ -226,6 +235,61 @@
                         <select id="i-estatus" class="inp"><option value="en_tramite">En trámite</option><option value="realizada">Realizada</option><option value="cancelada">Cancelada</option></select></div>
                     <div class="md:col-span-2"><label class="lbl">Observaciones</label><textarea id="i-obs" rows="2" class="inp resize-y"></textarea></div>
                 </div>
+              </div>
+
+              <!-- Configurar: emisión, formato y visitas adicionales (como el SUDI anterior) -->
+              <div data-pane="configurar" class="hidden space-y-5">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div><label class="lbl">Fecha de emisión del dictamen</label><input id="c-emision" type="date" class="inp"></div>
+                    <div><label class="lbl">Tipo de formato</label>
+                        <select id="c-formato" class="inp"><option value="">Selecciona</option><option>Formato Rev 0</option><option>Formato Rev 1</option></select></div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-2"><label class="lbl !mb-0">Visitas adicionales (2da y 3er visita del dictamen)</label>
+                        <button type="button" id="c-add-visita" data-editor class="ahora py-1.5"><i class="ph ph-plus"></i> Agregar visita</button></div>
+                    <div id="c-visitas" class="space-y-2"></div>
+                </div>
+            </div>
+
+              <!-- Checklist de requerimientos: todo cumple salvo lo que se marque -->
+              <div data-pane="checklist" class="hidden space-y-3">
+                <div class="flex flex-col md:flex-row gap-2 md:items-center justify-between">
+                    <p class="text-xs text-gray-400">Todos los requerimientos se imprimen como <b class="text-emerald-400">Sí cumple</b>; marca solo las excepciones (No / No aplica) y su observación.</p>
+                    <div class="flex gap-2"><input id="k-buscar" class="fil md:w-72" placeholder="Buscar numeral o texto..."><select id="k-ver" class="fil md:w-44"><option value="">Todos</option><option value="exc">Solo excepciones</option></select></div>
+                </div>
+                <p id="k-resumen" class="text-xs text-gray-500"></p>
+                <div id="k-lista" class="divide-y divide-dark-700/60 border border-dark-700 rounded-xl"></div>
+            </div>
+
+              <!-- Testigos -->
+              <div data-pane="testigos" class="hidden space-y-4">
+                <div class="md:w-1/3"><label class="lbl">¿El regulado designa testigos?</label>
+                    <select id="t-designa" class="inp"><option value="">Selecciona</option><option>Si</option><option>No</option></select></div>
+                <div id="t-lista" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+              <!-- Documentos revisados -->
+              <div data-pane="documentos" class="hidden space-y-3">
+                <div class="flex items-center justify-between"><p class="text-xs text-gray-400">Documentos que presentó la estación (salen en la tabla del Acta).</p>
+                    <button type="button" id="d-add" data-editor class="ahora py-1.5"><i class="ph ph-plus"></i> Agregar documento</button></div>
+                <datalist id="lst-docs"></datalist>
+                <div id="d-lista" class="space-y-2"></div>
+            </div>
+
+              <!-- Formatos PDF -->
+              <div data-pane="formatos" class="hidden">
+                <p class="text-xs text-gray-400 mb-3">Guarda primero los cambios; el PDF se genera con lo guardado.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <button data-pdf="plan" class="pdfb"><i class="ph ph-file-pdf"></i> Plan de inspección</button>
+                    <button data-pdf="solicitud" class="pdfb"><i class="ph ph-file-pdf"></i> Solicitud</button>
+                    <button data-pdf="checklist" class="pdfb"><i class="ph ph-file-pdf"></i> Checklist requerimientos</button>
+                    <button data-pdf="dictamen" class="pdfb"><i class="ph ph-file-pdf"></i> Dictamen técnico</button>
+                    <button data-pdf="acta" class="pdfb"><i class="ph ph-file-pdf"></i> Acta de verificación</button>
+                    <button data-pdf="completa" class="pdfb"><i class="ph ph-file-pdf"></i> Verificación: completa</button>
+                    <button data-pdf="incumplimientos" class="pdfb"><i class="ph ph-file-pdf"></i> Verificación: incumplimientos</button>
+                </div>
+                <p id="f-bloqueo" class="hidden mt-3 text-xs text-amber-400"></p>
+            </div>
             </div>
             <div class="flex justify-end gap-3 px-6 py-4 border-t border-dark-700 bg-dark-900/40">
                 <button data-modal-close="" class="px-5 py-2.5 text-sm rounded-lg text-white bg-red-500/80 hover:bg-red-500"><i class="ph ph-x"></i> Cerrar</button>
@@ -244,11 +308,28 @@
         .ahora:hover { border-color: #EAB308; color: #fff; }
         .fil { width: 100%; background: #1a1d2d; border: 1px solid #232736; color: #fff; border-radius: .75rem; padding: .65rem 1rem; outline: none; font-size: .875rem; }
         .fil:focus { border-color: #EAB308; }
+        .tab { padding: .55rem .9rem; border-radius: .6rem .6rem 0 0; color: #9ca3af; white-space: nowrap; display: flex; align-items: center; gap: .35rem; border-bottom: 2px solid transparent; }
+        .tab:hover { color: #fff; }
+        .tab.activo { color: #EAB308; border-bottom-color: #EAB308; background: rgba(234,179,8,.06); }
+        .pdfb { display: flex; align-items: center; gap: .5rem; padding: .8rem 1rem; border-radius: .75rem; background: #0F111A; border: 1px solid #32384e; color: #e5e7eb; font-size: .875rem; text-align: left; }
+        .pdfb:hover { border-color: #EAB308; color: #fff; }
+        .pdfb i { color: #f87171; font-size: 1.15rem; }
+        .kr { display: grid; grid-template-columns: 70px 1fr 190px; gap: .6rem; padding: .55rem .8rem; align-items: start; }
+        .kr.exc { background: rgba(239,68,68,.06); }
+        .kr .opt { display: flex; gap: .25rem; }
+        .kr .opt button { flex: 1; font-size: .7rem; padding: .3rem 0; border-radius: .5rem; border: 1px solid #32384e; color: #9ca3af; }
+        .kr .opt button.on[data-r="si"] { background: rgba(16,185,129,.15); border-color: #10b981; color: #34d399; }
+        .kr .opt button.on[data-r="no"] { background: rgba(239,68,68,.15); border-color: #ef4444; color: #f87171; }
+        .kr .opt button.on[data-r="na"] { background: rgba(148,163,184,.15); border-color: #94a3b8; color: #cbd5e1; }
+        .kr input { margin-top: .35rem; width: 100%; background: #0F111A; border: 1px solid #32384e; color: #fff; border-radius: .5rem; padding: .3rem .5rem; font-size: .75rem; }
+        .mini { width: 100%; background: #0F111A; border: 1px solid #32384e; color: #fff; border-radius: .6rem; padding: .5rem .7rem; font-size: .8rem; outline: none; color-scheme: dark; }
+        .mini:focus { border-color: #EAB308; }
         .in-row { animation: rowIn .3s ease both; }
         @keyframes rowIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
     </style>
 
     <script src="../JS/app.js?v=639250641835541270" defer=""></script>
+    <script src="../JS/formatos-asea.js?v=20261208" defer=""></script>
     <!-- Inspecciones ASEA: usa sudi_asea_ordenes (SQL 0011) + fecha_inicio, fecha_fin (SQL 0012) + gerente_id → sudi_asea_gerentes (SQL 0013). -->
     <script defer="">
         document.addEventListener('DOMContentLoaded', () => {
@@ -311,6 +392,7 @@
                     DB.listar('sudi_asea_gerentes', { orden: 'nombre' }).catch(() => []),
                 ]);
                 gerentes = Object.fromEntries(gers.map((g) => [g.id, g]));
+                try { requerimientos = await todo('sudi_asea_requerimientos', 'id, tipo, numeral, texto, orden', (q) => q.eq('activo', true).order('orden')); } catch (_) { requerimientos = []; }
                 estMap = Object.fromEntries(ests.map((e) => [String(e.id), e]));
                 clientes = Object.fromEntries(clis.map((c) => [c.id, c]));
                 usuarios = Object.fromEntries(usrs.map((u) => [u.id, u]));
@@ -408,8 +490,125 @@
                 $('i-cumple').value = aSiNo(o.cumple);
                 $('i-estatus').value = o.estatus || 'en_tramite';
                 $('i-obs').value = o.observaciones || '';
-                document.querySelectorAll('#modal-insp .inp').forEach((el) => { el.classList.remove('err'); el.disabled = !editor; });
+                pintarExtras(o);
+                cambiarTab('general');
+                document.querySelectorAll('#modal-insp .inp, #modal-insp .mini, #k-lista input').forEach((el) => { el.classList.remove('err'); el.disabled = !editor; });
                 App.openModal('modal-insp');
+            }
+
+            // ---------------- Pestañas ----------------
+            function cambiarTab(t) {
+                document.querySelectorAll('#i-tabs .tab').forEach((b) => b.classList.toggle('activo', b.dataset.tab === t));
+                document.querySelectorAll('#modal-insp [data-pane]').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== t));
+            }
+            $('i-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) cambiarTab(b.dataset.tab); });
+
+            // ---------------- Configurar ----------------
+            let visitas = [], checklist = {}, docsEd = [];
+            function pintarVisitas() {
+                const ro = editor ? '' : 'disabled';
+                $('c-visitas').innerHTML = visitas.length ? visitas.map((v, i) => `<div class="grid grid-cols-[1fr_1fr_1fr_40px] gap-2 items-center" data-v="${i}">
+                    <input type="date" class="mini" data-k="fecha" value="${esc(v.fecha || '')}" ${ro}>
+                    <input type="time" class="mini" data-k="ini" value="${esc(String(v.ini || '').slice(0, 5))}" ${ro}>
+                    <input type="time" class="mini" data-k="fin" value="${esc(String(v.fin || '').slice(0, 5))}" ${ro}>
+                    <button type="button" data-quitar-v="${i}" class="text-red-400 hover:text-red-300 ${editor ? '' : 'hidden'}"><i class="ph ph-trash text-lg"></i></button></div>`).join('')
+                    : '<p class="text-xs text-gray-500">Sin visitas adicionales. La 1era visita es la fecha de inicio/fin de la pestaña General.</p>';
+            }
+            $('c-visitas').addEventListener('input', (e) => { const r = e.target.closest('[data-v]'); if (r) visitas[+r.dataset.v][e.target.dataset.k] = e.target.value; });
+            $('c-visitas').addEventListener('click', (e) => { const b = e.target.closest('[data-quitar-v]'); if (b) { visitas.splice(+b.dataset.quitarV, 1); pintarVisitas(); } });
+            $('c-add-visita').addEventListener('click', () => { if (visitas.length >= 2) { toast('El dictamen admite hasta 3 visitas.', 'warning'); return; } visitas.push({ fecha: '', ini: '', fin: '' }); pintarVisitas(); });
+
+            // ---------------- Checklist ----------------
+            let requerimientos = [];
+            function pintarChecklist() {
+                const tipo = actual?.tipo_verificacion || 'OP';
+                const term = norm($('k-buscar').value.trim());
+                const soloExc = $('k-ver').value === 'exc';
+                const lista = requerimientos.filter((q) => q.tipo === tipo);
+                const exc = lista.filter((q) => checklist[q.id] && checklist[q.id].r !== 'si');
+                $('k-resumen').textContent = lista.length ? `${lista.length} requerimientos · ${exc.filter((q) => checklist[q.id].r === 'no').length} no cumplen · ${exc.filter((q) => checklist[q.id].r === 'na').length} no aplican` : 'No hay catálogo de requerimientos para este tipo.';
+                const vis = lista.filter((q) => (!soloExc || (checklist[q.id] && checklist[q.id].r !== 'si')) && (!term || norm(`${q.numeral} ${q.texto}`).includes(term)));
+                const ro = editor ? '' : 'disabled';
+                $('k-lista').innerHTML = vis.map((q) => {
+                    const c = checklist[q.id] || { r: 'si', obs: '' };
+                    return `<div class="kr ${c.r !== 'si' ? 'exc' : ''}" data-q="${q.id}">
+                        <span class="text-brand-yellow font-mono text-xs pt-1">${esc(q.numeral || '')}</span>
+                        <span class="text-xs text-gray-300 leading-snug">${esc(q.texto)}</span>
+                        <div><div class="opt">${[['si', 'Sí'], ['no', 'No'], ['na', 'No aplica']].map(([v, t]) => `<button type="button" data-r="${v}" class="${c.r === v ? 'on' : ''}" ${ro}>${t}</button>`).join('')}</div>
+                            <input data-obs placeholder="Observación / evidencia" value="${esc(c.obs || '')}" ${ro}></div></div>`;
+                }).join('') || '<p class="p-4 text-sm text-gray-500">Sin requerimientos con ese filtro.</p>';
+            }
+            $('k-lista').addEventListener('click', (e) => {
+                const b = e.target.closest('[data-r]'); const row = e.target.closest('[data-q]');
+                if (!b || !row || !editor) return;
+                const id = row.dataset.q;
+                checklist[id] = { ...(checklist[id] || {}), r: b.dataset.r };
+                if (checklist[id].r === 'si' && !checklist[id].obs) delete checklist[id];
+                pintarChecklist();
+            });
+            $('k-lista').addEventListener('input', (e) => {
+                if (!e.target.matches('[data-obs]')) return;
+                const id = e.target.closest('[data-q]').dataset.q;
+                checklist[id] = { r: checklist[id]?.r || 'si', obs: e.target.value };
+            });
+            $('k-buscar').addEventListener('input', pintarChecklist);
+            $('k-ver').addEventListener('change', pintarChecklist);
+
+            // ---------------- Testigos ----------------
+            const T_CAMPOS = [['name', 'Nombre'], ['id_type', 'Tipo de identificación'], ['institution', 'Institución que la expide'], ['clave', 'Clave / folio'], ['address', 'Domicilio']];
+            function pintarTestigos(t) {
+                $('t-designa').value = /^s/i.test(t.veri_witness || '') ? 'Si' : /^n/i.test(t.veri_witness || '') ? 'No' : '';
+                $('t-lista').innerHTML = [1, 2].map((n) => `<div class="bg-dark-900/50 border border-dark-700 rounded-xl p-4 space-y-2"><p class="text-sm text-white font-semibold">Testigo ${n}</p>
+                    ${T_CAMPOS.map(([k, l]) => `<div><label class="lbl">${l}</label><input class="mini" data-t="veri_witness${n}_${k}" value="${esc(t[`veri_witness${n}_${k}`] || '')}" ${k === 'id_type' ? 'list="lst-ident"' : ''}></div>`).join('')}</div>`).join('')
+                    + '<datalist id="lst-ident"><option>Identificación oficial</option><option>Pasaporte</option><option>Licencia de conducir</option><option>Cédula profesional</option></datalist>';
+            }
+            function leerTestigos() {
+                const t = { veri_witness: $('t-designa').value };
+                document.querySelectorAll('#t-lista [data-t]').forEach((el) => { t[el.dataset.t] = el.value.trim(); });
+                return t;
+            }
+
+            // ---------------- Documentos ----------------
+            function pintarDocs() {
+                const ro = editor ? '' : 'disabled';
+                $('d-lista').innerHTML = docsEd.length ? `<div class="hidden md:grid grid-cols-[2fr_1.3fr_1fr_1fr_1fr_80px_32px] gap-2 text-[10px] uppercase text-gray-500 px-1"><span>Documento</span><span>Código</span><span>Fecha</span><span>Tipo</span><span>Razón social</span><span>Presenta</span><span></span></div>` + docsEd.map((x, i) => `<div class="grid grid-cols-1 md:grid-cols-[2fr_1.3fr_1fr_1fr_1fr_80px_32px] gap-2 items-center" data-d="${i}">
+                    <input class="mini" data-k="doc_name" list="lst-docs" value="${esc(x.doc_name || '')}" placeholder="Documento" ${ro}>
+                    <input class="mini" data-k="doc_code" value="${esc(x.doc_code || '')}" placeholder="Código" ${ro}>
+                    <input class="mini" type="date" data-k="doc_date" value="${esc(x.doc_date || '')}" ${ro}>
+                    <select class="mini" data-k="doc_type" ${ro}>${['', 'Electrónico', 'Físico'].map((v) => `<option value="${v}" ${x.doc_type === v ? 'selected' : ''}>${v || 'Tipo'}</option>`).join('')}</select>
+                    <input class="mini" data-k="doc_business_name" value="${esc(x.doc_business_name || '')}" placeholder="Razón social" ${ro}>
+                    <select class="mini" data-k="presenta" ${ro}><option value="si" ${x.presenta !== 'no' ? 'selected' : ''}>Sí</option><option value="no" ${x.presenta === 'no' ? 'selected' : ''}>No</option></select>
+                    <button type="button" data-quitar-d="${i}" class="text-red-400 hover:text-red-300 ${editor ? '' : 'hidden'}"><i class="ph ph-trash text-lg"></i></button></div>`).join('')
+                    : '<p class="text-xs text-gray-500">Sin documentos capturados.</p>';
+            }
+            $('d-lista').addEventListener('input', (e) => { const r = e.target.closest('[data-d]'); if (r && e.target.dataset.k) docsEd[+r.dataset.d][e.target.dataset.k] = e.target.value; });
+            $('d-lista').addEventListener('change', (e) => { const r = e.target.closest('[data-d]'); if (r && e.target.dataset.k) docsEd[+r.dataset.d][e.target.dataset.k] = e.target.value; });
+            $('d-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-quitar-d]'); if (b) { docsEd.splice(+b.dataset.quitarD, 1); pintarDocs(); } });
+            $('d-add').addEventListener('click', () => { docsEd.push({ doc_name: '', doc_code: '', doc_date: '', doc_type: 'Electrónico', doc_business_name: '', presenta: 'si' }); pintarDocs(); });
+
+            // ---------------- PDFs ----------------
+            document.querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', () => {
+                if (!actual) return;
+                if (!window.SUDIFormatosASEA) { toast('No cargó el generador de formatos; recarga la página.', 'error'); return; }
+                window.SUDIFormatosASEA.abrir(b.dataset.pdf, actual.id);
+            }));
+
+            function pintarExtras(o) {
+                const cfg = o.configuracion || {};
+                $('c-emision').value = o.fecha_emision || '';
+                $('c-formato').value = o.formato || '';
+                visitas = (cfg.visitas || (cfg.rows || []).map((r) => ({ fecha: r.visit_date_start, ini: r.veri_hour_start, fin: r.veri_hour_end }))).map((v) => ({ ...v }));
+                pintarVisitas();
+                checklist = JSON.parse(JSON.stringify(o.checklist || {}));
+                $('k-buscar').value = ''; $('k-ver').value = '';
+                pintarChecklist();
+                pintarTestigos(o.testigos || {});
+                docsEd = (Array.isArray(o.documentos) ? o.documentos : []).map((x) => ({ ...x }));
+                pintarDocs();
+                const nombres = [...new Set(ordenes.flatMap((x) => (Array.isArray(x.documentos) ? x.documentos : []).map((dd) => dd.doc_name)).filter(Boolean))].sort();
+                $('lst-docs').innerHTML = nombres.map((n) => `<option value="${esc(n)}">`).join('');
+                $('f-bloqueo').classList.toggle('hidden', !o.autorizada);
+                $('f-bloqueo').textContent = o.autorizada ? 'Esta orden ya está autorizada. Para cambiar datos, un administrador debe re-activar la autorización en Orden de servicio.' : '';
             }
             document.querySelectorAll('[data-ahora]').forEach((b) => b.addEventListener('click', () => {
                 $(b.dataset.ahora).value = aInput(new Date().toISOString());
@@ -438,6 +637,12 @@
                     cumple: siNo($('i-cumple').value),
                     estatus,
                     observaciones: $('i-obs').value.trim() || null,
+                    fecha_emision: $('c-emision').value || null,
+                    formato: $('c-formato').value || null,
+                    configuracion: { ...(actual.configuracion || {}), visitas: visitas.filter((v) => v.fecha) },
+                    checklist,
+                    testigos: leerTestigos(),
+                    documentos: docsEd.filter((x) => String(x.doc_name || '').trim()),
                 };
                 App.withLoading($('i-guardar'), {
                     task: async () => {

@@ -69,7 +69,7 @@
         // así los dictámenes de capturas viejas salen con los valores correctos.
         if (window.SUDICorridas && lados.some((l) => l.pruebas)) {
             const pat = await SUDICorridas.patron(DB, i).catch(() => null);
-            lados.forEach((l) => { if (l.pruebas) l.pruebas = SUDICorridas.calcular(l.pruebas, pat); });
+            lados.forEach((l) => { if (l.pruebas && l.pruebas.origen !== 'sudi_anterior') l.pruebas = SUDICorridas.calcular(l.pruebas, pat); });   // el historial migrado del SUDI anterior se imprime tal cual
         }
         const us = Object.fromEntries((usuarios || []).map((u) => [u.id, u]));
         const inspector = us[i.inspector_id] || us[i.realizo_id] || null;

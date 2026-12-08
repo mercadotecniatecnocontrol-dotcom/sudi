@@ -1145,11 +1145,13 @@
                     + (incompletos ? ` · <span class="text-red-400">${incompletos} con datos faltantes</span>` : (guardados.length ? ' · <span class="text-emerald-400">datos completos</span>' : ''));
             }
 
+            const GASTOS_PRESET = [[27, 227], [5, 100], [3.8, 38], [6, 60], [19, 225], [23, 227], [6, 45], [1.1, 72]];   // los del SUDI anterior
             function htmlManguera(m, di, mi, ro) {
                 return `
-                    <div class="flex items-center gap-2" data-mi="${mi}">
+                    <div class="flex items-center gap-2" data-mi="${mi}" data-mid="${esc(m.id || '')}">
                         <input ${ro} data-m="lado" value="${esc(m.lado)}" maxlength="3" class="${IN} w-16 text-center uppercase" placeholder="A">
                         <input ${ro} data-m="combustible" value="${esc(m.combustible)}" list="dl-combustibles" class="${IN}" placeholder="Combustible">
+                        <input ${ro} data-m="posicion_carga" value="${esc(m.posicion_carga ?? '')}" class="${IN} w-20 text-center" placeholder="Pos." title="Posición de carga">
                         ${ro ? '' : `<button type="button" data-quitar-m="${di}:${mi}" class="p-2 rounded-lg text-gray-500 hover:text-red-400 hover:bg-red-500/10" title="Quitar lado"><i class="ph ph-minus-circle"></i></button>`}
                     </div>`;
             }
@@ -1183,6 +1185,8 @@
                             <div><label class="${LB}">Gasto máximo (L/min)</label><input ${ro} data-f="gasto_max" type="number" min="0" step="0.01" value="${esc(d.gasto_max ?? '')}" class="${IN}" placeholder="38"></div>
                             <div><label class="${LB}">Norma</label><select ${ro} data-f="norma" class="${IN}"><option value="">—</option>${['2005', '2011', '2017'].map((n) => `<option ${String(d.norma || '') === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
                             <div class="col-span-2 flex items-end pb-2 text-xs" data-relacion>${relacionGastos(d)}</div>
+                            <div class="md:col-span-2"><label class="${LB}">Gastos predefinidos</label><select ${ro} data-preset class="${IN}"><option value="">Selecciona…</option>${GASTOS_PRESET.map(([a, b]) => `<option value="${a}|${b}">Mínimo de ${a} a máximo ${b}</option>`).join('')}</select></div>
+                            <div class="col-span-2 md:col-span-4"><p class="${LB}">Tiempos 1/4T (min) — rango por gasto</p><div class="grid grid-cols-3 md:grid-cols-6 gap-2">${[['min_10', 'Mín 10 L'], ['med_10', 'Med 10 L'], ['max_10', 'Máx 10 L'], ['min_20', 'Mín 20 L'], ['med_20', 'Med 20 L'], ['max_20', 'Máx 20 L']].map(([k, t]) => `<div><p class="text-[10px] text-gray-500 mb-0.5">${t}</p><div class="flex gap-1"><input ${ro} data-t="${k}:0" type="number" step="0.01" value="${esc(d.tiempos?.[k]?.[0] ?? '')}" class="${IN} px-1"><input ${ro} data-t="${k}:1" type="number" step="0.01" value="${esc(d.tiempos?.[k]?.[1] ?? '')}" class="${IN} px-1"></div></div>`).join('')}</div></div>
                         </div>
                         <div class="mt-4">
                             <p class="${LB}">Lados / mangueras (${d.mangueras.length})</p>
@@ -1203,9 +1207,15 @@
                 if (!card || !d) return d;
                 card.querySelectorAll('[data-f]').forEach((el) => { d[el.dataset.f] = el.value.trim(); });
                 d.mangueras = [...card.querySelectorAll('[data-mi]')].map((row) => ({
+                    id: row.dataset.mid || null,
                     lado: row.querySelector('[data-m="lado"]').value.trim().toUpperCase(),
                     combustible: row.querySelector('[data-m="combustible"]').value.trim(),
+                    posicion_carga: row.querySelector('[data-m="posicion_carga"]')?.value.trim() || null,
                 }));
+                // Tiempos 1/4T (min) por gasto para 10 L y 20 L, como el SUDI anterior
+                const tt = {};
+                card.querySelectorAll('[data-t]').forEach((el) => { const [k, i] = el.dataset.t.split(':'); (tt[k] = tt[k] || [null, null])[Number(i)] = el.value === '' ? null : Number(el.value); });
+                if (Object.keys(tt).length) d.tiempos = tt;
                 return d;
             }
             const leerTodas = () => dispFilas.forEach((_, i) => leerTarjeta(i));
@@ -1218,7 +1228,7 @@
                 cargarCatalogosDisp();
                 try {
                     const filas = await DB.listar('sudi_estacion_dispensarios', {
-                        select: '*, mangueras:sudi_dispensario_mangueras(id, lado, combustible, orden)',
+                        select: '*, mangueras:sudi_dispensario_mangueras(id, lado, combustible, orden, posicion_carga)',
                         filtros: { estacion_id: est.id, activo: true },
                         orden: 'numero',
                     });
@@ -1262,6 +1272,16 @@
                 const nueva = document.querySelector(`#disp-lista [data-di="${dispFilas.length - 1}"]`);
                 nueva?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 nueva?.querySelector('[data-f="serie"]')?.focus();
+            });
+
+            // Gastos predefinidos (como el SUDI anterior): llenan gasto mínimo y máximo
+            $('disp-lista').addEventListener('change', (e) => {
+                if (!e.target.matches('[data-preset]') || !e.target.value) return;
+                const card = e.target.closest('[data-di]');
+                const [mn, mx] = e.target.value.split('|');
+                card.querySelector('[data-f="gasto_min"]').value = mn;
+                card.querySelector('[data-f="gasto_max"]').value = mx;
+                card.querySelector('[data-relacion]').innerHTML = relacionGastos({ gasto_min: mn, gasto_max: mx });
             });
 
             $('disp-lista').addEventListener('input', (e) => {
@@ -1336,7 +1356,7 @@
                 if (gmin !== null && gmax !== null && gmin >= gmax) errores.push('gasto mínimo menor al máximo');
                 const mangueras = d.mangueras.filter((m) => m.lado || m.combustible);
                 if (!mangueras.length) errores.push('al menos un lado');
-                if (mangueras.some((m) => !/^[A-Z0-9]{1,3}$/.test(m.lado) || !m.combustible)) errores.push('lado (A, B, C…) y combustible en cada manguera');
+                if (mangueras.some((m) => !/^[A-Z0-9]{1,3}$/.test(m.lado))) errores.push('lado (A, B, C…) en cada manguera');
                 const llaves = mangueras.map((m) => `${m.lado}|${m.combustible.toLowerCase()}`);
                 if (new Set(llaves).size !== llaves.length) errores.push('lados repetidos');
                 if (errores.length) { toast(`Revisa: ${errores.join(', ')}.`, 'error'); return; }
@@ -1345,18 +1365,28 @@
                     estacion_id: dispEst.id, numero, tipo_instrumento: d.tipo_instrumento || 'dispensario',
                     marca: d.marca, modelo: d.modelo, serie: d.serie.toUpperCase(),
                     numero_aprobacion: d.numero_aprobacion || null, anio_aprobacion: anio,
-                    gasto_min: gmin, gasto_max: gmax, norma: d.norma || null,
+                    gasto_min: gmin, gasto_max: gmax, norma: d.norma || null, tiempos: d.tiempos || null,
                 };
                 if (btn) btn.disabled = true;
                 try {
                     const guardado = d.id ? await DB.actualizar('sudi_estacion_dispensarios', d.id, datos)
                         : await DB.crear('sudi_estacion_dispensarios', datos);
-                    // Lados: se reemplazan completos (borrar y volver a crear)
-                    const { error: errDel } = await DB.sb.from('sudi_dispensario_mangueras').delete().eq('dispensario_id', guardado.id);
-                    if (errDel) throw new Error(DB.mensajeError(errDel));
-                    const nuevas = await DB.crear('sudi_dispensario_mangueras', mangueras.map((m, i) => ({
-                        dispensario_id: guardado.id, lado: m.lado, combustible: m.combustible, orden: i,
-                    })));
+                    // Lados: se actualizan los que ya existen (las verificaciones quedan ligadas a su manguera), se agregan los nuevos y se quitan los eliminados
+                    const previas = (d.id && (await DB.sb.from('sudi_dispensario_mangueras').select('id').eq('dispensario_id', guardado.id)).data) || [];
+                    const siguen = new Set(mangueras.map((m) => m.id).filter(Boolean));
+                    for (const p of previas) {
+                        if (siguen.has(p.id)) continue;
+                        const { error: eDel } = await DB.sb.from('sudi_dispensario_mangueras').delete().eq('id', p.id);
+                        if (eDel) toast('Una manguera no se pudo quitar porque tiene verificaciones ligadas.', 'warning');
+                    }
+                    const nuevas = [];
+                    for (const [i, m] of mangueras.entries()) {
+                        const fila = { dispensario_id: guardado.id, lado: m.lado, combustible: m.combustible || '', orden: i, posicion_carga: m.posicion_carga || null };
+                        const r = m.id ? await DB.sb.from('sudi_dispensario_mangueras').update(fila).eq('id', m.id).select().single()
+                            : await DB.sb.from('sudi_dispensario_mangueras').insert(fila).select().single();
+                        if (r.error) throw new Error(DB.mensajeError(r.error));
+                        nuevas.push(r.data);
+                    }
                     dispFilas[di] = { ...guardado, mangueras: nuevas };
                     pintarDispensarios();
                     await refrescarConteos();

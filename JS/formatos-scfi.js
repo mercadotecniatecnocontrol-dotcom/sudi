@@ -247,11 +247,12 @@
     const vacio = (x) => x === null || x === undefined || x === '';
 
     // Promedio por columna de los 3 gastos (fila "PROMEDIOS EN RESULTADOS" del formato)
-    function promedio(p, campo, n) {
-        return Array.from({ length: n }, (_, k) => {
-            const xs = ['max', 'med', 'min'].map((g) => p[g]?.[campo]?.[k]).filter((x) => x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x))).map(Number);
-            return xs.length ? Number((xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2)) : null;
-        });
+    // Como el SUDI anterior: cada columna es el promedio de las 3 corridas de un gasto (1 = máximo, 2 = medio, 3 = mínimo)
+    function promedio(p, campo) {
+        const avg = (xs) => { const v = xs.filter((x) => x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x))).map(Number); return v.length ? Number((v.reduce((s, x) => s + x, 0) / v.length).toFixed(2)) : null; };
+        const G = ['max', 'med', 'min'];
+        if (campo === 'disp') return G.flatMap((g) => { const x = p[g]?.disp || []; return [avg([x[0], x[2], x[4]]), avg([x[1], x[3], x[5]])]; });
+        return G.map((g) => avg(p[g]?.[campo] || []));
     }
 
     // Bloque de pruebas metrológicas por lado. Usa x.pruebas si existe; si no, celdas en blanco.

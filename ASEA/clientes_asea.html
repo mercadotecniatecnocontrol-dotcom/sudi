@@ -271,6 +271,10 @@
                 <div class="md:col-span-2"><label class="lbl">Dirección</label><input id="estf-direccion" class="inp"></div>
                 <div><label class="lbl">Municipio</label><input id="estf-municipio" class="inp"></div>
                 <div><label class="lbl">Estado</label><input id="estf-estado" class="inp"></div>
+                <details class="md:col-span-2 bg-dark-900/40 border border-dark-700 rounded-xl" id="estf-ficha-box">
+                    <summary class="cursor-pointer px-4 py-3 text-sm text-white font-semibold"><i class="ph ph-clipboard-text text-brand-yellow"></i> Ficha técnica ASEA (Acta, Solicitud y Dictamen)</summary>
+                    <div id="estf-ficha" class="p-4 pt-1 space-y-4"></div>
+                </details>
             </div>
             <div class="flex justify-end gap-3 px-6 py-4 border-t border-dark-700 bg-dark-900/40">
                 <button data-modal-close="" class="px-5 py-2.5 text-sm rounded-lg text-gray-300 hover:bg-dark-700">Cancelar</button>
@@ -687,13 +691,39 @@
                 $('estf-municipio').value = est?.municipio || '';
                 $('estf-estado').value = est?.estado || '';
                 ['estf-nombre', 'estf-permiso'].forEach((id) => $(id).classList.remove('err'));
+                pintarFicha(a);
+                $('estf-ficha-box').open = false;
                 App.openModal('modal-estacion');
             }
 
+            // Ficha técnica ASEA: mismos campos del SUDI anterior (se guardan en sudi_asea_estaciones.ficha)
+            const FICHA = [
+                ['Representante de la estación', [['serv_manager', 'Nombre'], ['serv_manager_job', 'Cargo'], ['serv_manager_id_type', 'Tipo de identificación'], ['serv_manager_id', 'No. de identificación (INE)'], ['serv_manager_mail', 'Correo'], ['serv_manager_phone', 'Teléfono'], ['serv_manager_phone_ext', 'Extensión']]],
+                ['Ubicación', [['serv_address_cre', 'Domicilio como aparece en el permiso CRE', 'full'], ['serv_street', 'Calle y número'], ['serv_cologne', 'Colonia'], ['serv_cp', 'Código postal'], ['serv_utm_x', 'UTM X'], ['serv_utm_y', 'UTM Y'], ['serv_lat', 'Latitud'], ['serv_long', 'Longitud'], ['serv_hemisphere', 'Hemisferio'], ['serv_zona', 'Zona UTM'], ['serv_sketch', 'Croquis (ruta o URL de imagen)', 'full']]],
+                ['Instalaciones (texto del Acta)', [['serv_pool_observation', 'Pozos de observación'], ['serv_pool_monitoring', 'Pozos de monitoreo'], ['serv_roofing', 'Techumbres perimetrales'], ['serv_column', 'Columnas'], ['serv_column_material', 'Material de columnas'], ['serv_element_protect', 'Elementos de protección'], ['serv_water_air_jets', 'Tomas de agua y aire'], ['serv_buildings', 'Edificios'], ['serv_dirty_rooms', 'Cuartos de sucios'], ['serv_machine_rooms', 'Cuartos de máquinas'], ['serv_electric_rooms', 'Cuartos eléctricos'], ['serv_waste_storage', 'Almacén de residuos peligrosos'], ['serv_location_farm', 'Ubicación del almacén de residuos'], ['serv_fuel_traps', 'Trampas de combustible'], ['serv_fuel_traps_phases', 'Fases de la trampa'], ['serv_location_fuel', 'Ubicación de la trampa'], ['serv_vent_tubes', 'Tubos de venteo'], ['serv_vent_tubes_location', 'Lado de los tubos de venteo'], ['serv_ad', '¿Anuncio independiente? (Si/No)'], ['serv_cheklist', 'Checklist']]],
+                ['Superficies', [['serv_total_area', 'Área total (m²)'], ['serv_linear_meters', 'Metros lineales'], ['serv_meters_construction', 'Metros de construcción']]],
+            ];
+            function pintarFicha(a) {
+                const f = a.ficha || {};
+                $('estf-ficha').innerHTML = FICHA.map(([g, campos]) => `<div><p class="text-[11px] uppercase tracking-wider text-brand-yellow mb-2">${g}</p><div class="grid grid-cols-1 md:grid-cols-3 gap-3">${campos.map(([k, l, w]) => `<div class="${w === 'full' ? 'md:col-span-3' : ''}"><label class="lbl">${l}</label><input class="inp !py-2" data-ficha="${k}" value="${esc(f[k] ?? '')}"></div>`).join('')}</div></div>`).join('')
+                    + `<div><p class="text-[11px] uppercase tracking-wider text-brand-yellow mb-2">Dispensarios</p><div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                        <div><label class="lbl">Módulos despachadores</label><input class="inp !py-2" id="estf-tdisp" type="number" min="0" value="${esc(a.total_dispensarios ?? '')}"></div>
+                        <div><label class="lbl">Módulos satélite</label><input class="inp !py-2" id="estf-tsat" type="number" min="0" value="${esc(a.total_satelites ?? '')}"></div></div>
+                        ${(a.dispensarios || []).length ? `<p class="text-xs text-gray-400 mt-2">${(a.dispensarios || []).map((x) => `Disp. ${esc(x.disp_number)}: ${esc(x.disp_petro_id)}`).join(' · ')}</p>` : ''}</div>`;
+            }
+            function leerFicha(previa) {
+                const f = { ...(previa || {}) };
+                document.querySelectorAll('#estf-ficha [data-ficha]').forEach((el) => { f[el.dataset.ficha] = el.value.trim(); });
+                return f;
+            }
+
             async function guardarAsea(estacionId) {
+                const previa = editEst ? datosAsea(editEst) : {};
+                const n = (id) => { const v = $(id)?.value; return v === '' || v === undefined ? null : parseInt(v, 10); };
                 const { error } = await DB.sb.from('sudi_asea_estaciones').upsert({
                     estacion_id: estacionId, tipo: txt('estf-tipo'), norma_en_vigor: $('estf-norma').checked,
                     representante: up('estf-rep'), actualizado_en: ahora(), actualizado_por: DB.perfil?.correo || 'SUDI',
+                    ficha: leerFicha(previa.ficha), total_dispensarios: n('estf-tdisp'), total_satelites: n('estf-tsat'),
                 });
                 if (error) throw new Error(DB.mensajeError(error));
             }

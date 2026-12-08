@@ -64,6 +64,12 @@
             distintivo: fmtF('distintivo', porId[x.distintivo_id]?.folio),
             precinto: fmtF('precinto', porId[x.precinto_id]?.folio),
         }));
+        // Recalcula las corridas guardadas con las fórmulas del SUDI anterior (JS/corridas-scfi.js),
+        // así los dictámenes de capturas viejas salen con los valores correctos.
+        if (window.SUDICorridas && lados.some((l) => l.pruebas)) {
+            const pat = await SUDICorridas.patron(DB, i).catch(() => null);
+            lados.forEach((l) => { if (l.pruebas) l.pruebas = SUDICorridas.calcular(l.pruebas, pat); });
+        }
         const us = Object.fromEntries((usuarios || []).map((u) => [u.id, u]));
         const inspector = us[i.inspector_id] || us[i.realizo_id] || null;
         // Equipo patrón: el elegido en General; si no hay, el del verificador que realizó; si no, el del que firma.
@@ -257,14 +263,18 @@
         const emt = !vacio(p.emt) ? p.emt : !vacio(emtEq) ? emtEq : emtNom(d.i.tipo, vol);
         const rep = !vacio(p.repetibilidad) ? p.repetibilidad : !vacio(vol?.repetibilidad) ? vol.repetibilidad : repNom(vol);
         const ev = (x, lim) => (x === null || x === undefined || x === '' || lim === null || lim === undefined ? '' : (Math.abs(Number(x)) <= Number(lim) ? 'Cumple' : 'No cumple'));
+        const dos = (x) => (vacio(x) || !Number.isFinite(Number(x)) ? v(x) : Number(x).toFixed(2));
+        const verde = (t) => (t ? `<span style="color:${t === 'Cumple' ? '#2e7d32' : '#d00'}">${t}</span>` : '');
+        // E.Rep (repetibilidad del gasto = Emax − Emin): una sola celda por gasto, como el SUDI anterior
+        const celdaRep = (g) => `<td>${!vacio(g.r) ? esc(g.r) : '<span class="vac">·</span>'}</td>`;
         return `<table class="met">
-            <tr><td class="hd" colspan="25">Marca: <b>${v(l.marca)}</b> &nbsp; Modelo: <b>${v(l.modelo)}</b> &nbsp; Serie: <b>${v(l.serie)}</b></td></tr>
-            <tr><td class="hd" colspan="25">I.D. Posición: <b>${v(l.lado)}</b> &nbsp; Producto: <b>${v(l.combustible)}</b> &nbsp; Medida Volumetrica: <b>${v(mv)}</b> &nbsp; Distintivo: <b>${v(l.distintivo)}</b> &nbsp; Flexograma: <b>${v(l.flexograma)}</b> &nbsp; Precinto: <b>${v(l.precinto)}</b></td></tr>
-            <tr><th rowspan="2">Gastos</th><th colspan="3">Lc Div 10ml</th><th colspan="3">E. Rep. ml</th><th colspan="3">T(Min)</th><th colspan="3">T(ºC)</th><th colspan="6">(Dispensario)(mL)</th><th colspan="3">Vcmv</th><th colspan="3">qv. L/Min</th></tr>
-            <tr>${['Lc 1', 'Lc 2', 'Lc 3', '1', '2', '3', '1', '2', '3', '1', '2', '3', '1', 'Dif', '2', 'Dif', '3', 'Dif', '1', '2', '3', '1', '2', '3'].map((h) => `<th>${h}</th>`).join('')}</tr>
-            ${G.map(([k, n]) => { const g = p[k] || {}; return `<tr><td style="text-align:left">${n}</td>${celdas(g.lc, 3)}${celdas(g.rep, 3)}${celdas(g.t, 3)}${celdas(g.temp, 3)}${celdas(g.disp, 6)}${celdas(g.vcmv, 3)}${celdas(g.qv, 3)}</tr>`; }).join('')}
-            <tr><td colspan="13" style="text-align:right;font-weight:bold">PROMEDIOS EN RESULTADOS</td>${celdas(promedio(p, 'disp', 6), 6)}${celdas(promedio(p, 'vcmv', 3), 3)}${celdas(promedio(p, 'qv', 3), 3)}</tr>
-            <tr><td colspan="25" style="text-align:left">Error en prueba de repetibilidad: <b>${v(p.rep_resultado ?? rep)}</b> ${ev(p.rep_resultado, rep) || ''} &nbsp;&nbsp; Errores máximos tolerados +/-: <b>${v(emt)}</b> ${p.e_max !== undefined ? ev(p.e_max, emt) : ''}</td></tr>
+            <tr><td class="hd" colspan="26">Marca: <b>${v(l.marca)}</b> &nbsp; Modelo: <b>${v(l.modelo)}</b> &nbsp; Serie: <b>${v(l.serie)}</b></td></tr>
+            <tr><td class="hd" colspan="26">I.D. Posición: <b>${v(l.lado)}</b> &nbsp; Producto: <b>${v(l.combustible)}</b> &nbsp; Medida Volumetrica: <b>${v(mv)}</b> &nbsp; Distintivo: <b>${v(l.distintivo)}</b> &nbsp; Flexograma: <b>${v(l.flexograma)}</b> &nbsp; Precinto: <b>${v(l.precinto)}</b></td></tr>
+            <tr><th rowspan="2">Gastos</th><th colspan="3">Lc Div 10ml</th><th rowspan="2">E. Rep. ml</th><th colspan="3">T(Min)</th><th colspan="3">T(ºC)</th><th colspan="6">(Dispensario)(mL)</th><th colspan="3">Vcmv</th><th colspan="3">qv. L/Min</th><th colspan="3">E=I-Vcmv(mL)</th></tr>
+            <tr>${['Lc 1', 'Lc 2', 'Lc 3', '1', '2', '3', '1', '2', '3', '1', 'Dif', '2', 'Dif', '3', 'Dif', '1', '2', '3', '1', '2', '3', '1', '2', '3'].map((h) => `<th>${h}</th>`).join('')}</tr>
+            ${G.map(([k, n]) => { const g = p[k] || {}; return `<tr><td style="text-align:left">${n}</td>${celdas(g.lc, 3)}${celdaRep(g)}${celdas(g.t, 3)}${celdas(g.temp, 3)}${celdas(g.disp, 6)}${celdas(g.vcmv, 3)}${celdas(g.qv, 3)}${celdas(g.e, 3)}</tr>`; }).join('')}
+            <tr><td colspan="11" style="text-align:right;font-weight:bold">PROMEDIOS EN RESULTADOS</td>${celdas(promedio(p, 'disp', 6), 6)}${celdas(promedio(p, 'vcmv', 3), 3)}${celdas(promedio(p, 'qv', 3), 3)}${celdas(promedio(p, 'e', 3), 3)}</tr>
+            <tr><td colspan="26" style="text-align:left">Error en prueba de repetibilidad: <b>${dos(rep)}</b> &nbsp; ${verde(ev(p.rep_resultado, rep))} &nbsp;&nbsp;&nbsp;&nbsp; Errores máximos tolerados +/-: <b>${dos(emt)}</b> &nbsp; ${verde(ev(p.e_max, emt))}</td></tr>
         </table>`;
     }
 
@@ -360,6 +370,18 @@
     }
 
     // ---------------------------------------------------------------
+    // Carga JS/corridas-scfi.js (misma carpeta) para recalcular las corridas con las fórmulas del SUDI anterior.
+    const RUTA_CORRIDAS = (document.currentScript?.src || '').replace(/formatos-scfi\.js(\?.*)?$/, 'corridas-scfi.js');
+    function cargarCorridas() {
+        if (window.SUDICorridas?.patron) return Promise.resolve();
+        return new Promise((ok) => {
+            const sc = document.createElement('script');
+            sc.src = `${RUTA_CORRIDAS || '../JS/corridas-scfi.js'}?v=${Date.now()}`;
+            sc.onload = ok; sc.onerror = ok;   // si no carga, el dictamen sale con lo guardado
+            document.head.appendChild(sc);
+        });
+    }
+
     async function abrir(tipo, id, ventana = null) {
         // La pestaña se abre de inmediato en el clic (evita el bloqueo de ventanas emergentes) y luego se llena.
         const w = ventana || window.open('', '_blank');
@@ -367,6 +389,7 @@
         w.document.write('<p style="font-family:sans-serif;padding:20px">Generando documento...</p>');
         try {
             const DB = await App.db();
+            if (tipo !== 'solicitud') await cargarCorridas();
             const d = await datos(DB, id);
             const html = tipo === 'solicitud' ? solicitud(d) : dictamen(d);
             w.document.open(); w.document.write(html); w.document.close();

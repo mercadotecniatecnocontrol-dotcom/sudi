@@ -136,6 +136,9 @@
         document.body.appendChild(wrap);
         const o = (id) => wrap.querySelector(`[data-o="${id}"]`);
         let res = null;
+        // Historial migrado del SUDI anterior: se muestran sus valores originales hasta que alguien edite una celda
+        let editado = false;
+        const historico = lado.pruebas?.origen === 'sudi_anterior';
 
         function leer() {
             wrap.querySelectorAll('[data-g]').forEach((el) => { ent[el.dataset.g][el.dataset.c][Number(el.dataset.n)] = el.value; });
@@ -156,7 +159,7 @@
         function refrescar() {
             leer();
             marcarRango();
-            res = calcular(ent, pat);
+            res = historico && !editado ? lado.pruebas : calcular(ent, pat);
             GASTOS.forEach(([k]) => {
                 for (let n = 0; n < 3; n++) {
                     o(`${k}-dif-${n}`).textContent = f(res[k].disp[n * 2 + 1], 0);
@@ -177,7 +180,7 @@
                 + caja('Repetibilidad tolerada (mL)', f(res.repetibilidad), '');
         }
         refrescar();
-        wrap.addEventListener('input', (e) => { if (e.target.matches('[data-g]')) refrescar(); });
+        wrap.addEventListener('input', (e) => { if (e.target.matches('[data-g]')) { editado = true; refrescar(); } });
         const cerrar = () => wrap.remove();
         wrap.querySelectorAll('[data-c-cerrar]').forEach((b) => b.addEventListener('click', cerrar));
 

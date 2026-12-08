@@ -60,6 +60,7 @@
         const lados = (inst || []).map((x) => ({
             ...x,
             aprobacion_dgn: aprob(dispDe(x)), gasto_min: dispDe(x)?.gasto_min ?? null, gasto_max: dispDe(x)?.gasto_max ?? null,
+            norma: dispDe(x)?.norma ?? null, anio_aprobacion: dispDe(x)?.anio_aprobacion ?? null,
             flexograma: fmtF(flexTipo, porId[x.holograma_id]?.folio),
             distintivo: fmtF('distintivo', porId[x.distintivo_id]?.folio),
             precinto: fmtF('precinto', porId[x.precinto_id]?.folio),
@@ -188,6 +189,7 @@
             <table class="b"><tr class="bold c"><td style="width:20%">Cantidad de Instrumentos</td><td>Marca</td><td>Modelo</td><td>Serie</td></tr></table>
             <table>${filas.map((f) => `<tr class="c" style="border-bottom:1px solid #d00"><td style="width:20%">${f.n}</td><td>${v(f.marca)}</td><td>${v(f.modelo)}</td><td>${v(f.serie)}</td></tr>`).join('') || '<tr><td class="c vac" colspan="4">Sin instrumentos</td></tr>'}</table>
             <table style="margin-top:2px"><tr><td>Total de Instrumentos: ${total}</td><td class="r" style="width:30%">Precio del Servicio:<br>(IVA Incluido)</td><td style="width:14%">$${money(precio)}</td></tr></table>
+        </div><div class="page sol">
             <div style="font-size:9px;line-height:1.2;margin-top:6px">
                 El servicio se realizara de acuerdo a lo siguiente:<br>
                 • La fecha de inspección será programada por la Unidad de Inspección y el cliente.<br>
@@ -323,26 +325,52 @@
         lados.forEach((l) => { const k = `${l.marca}|${l.modelo}|${l.serie}`; (disp[k] = disp[k] || { ...l, todos: [] }).todos.push(l); });
         const marca = (ok) => [ok ? 'X' : '', ok ? '' : 'X'];
         const faltaDisp = [];
+        // Igual que el SUDI anterior: los 9 puntos salen de la Verificación visual (12 puntos) y la tabla de
+        // alcance de medición marca Cumple / No cumple / No aplica según la norma del dispensario (2005, 2011 o 2017).
+        const pv = i.visual?.puntos || null;
+        const okP = (n) => n === null || !pv || pv[n] === undefined || !!pv[n];
+        const pts = [['Condiciones que generen desperfectos (9.2)', 1], ['Preparación del Sistema y corrida de ambientación (7.2.4) y (7.2.4.2)', null], ['Nivelación de la medida volumétrica 7.2.4.1', 12], ['Leyendas información importante para el consumidor. (9.2)', 2], ['Tipo de producto a despachar en forma clara y precisa. (9.2)', 3], ['Dispositivos computador debe marcar ceros (9.2.1)', 4], ['Caratula indicadora (9.2.2 y 5.3.2.3.)', 5], ['Mecanismo de ajuste (9.2.3 y 5.3.3)', 6], ['Mangueras de descarga(9.2.4.1)', 7]];
+        const faltaNorma = [];
+        if (!pv) avisos.push('Aún no se guarda la Verificación visual (12 puntos): la hoja visual sale como "Cumple" en todo.');
         const visual = Object.values(disp).map((x) => {
-            const ok = x.todos.every((l) => l.resultado !== 'rechaza');
-            const [si, no] = marca(ok);
-            const pts = ['Condiciones que generen desperfectos (9.2)', 'Preparación del Sistema y corrida de ambientación (7.2.4) y (7.2.4.2)', 'Nivelación de la medida volumétrica 7.2.4.1', 'Leyendas información importante para el consumidor. (9.2)', 'Tipo de producto a despachar en forma clara y precisa. (9.2)', 'Dispositivos computador debe marcar ceros (9.2.1)', 'Caratula indicadora (9.2.2 y 5.3.2.3.)', 'Mecanismo de ajuste (9.2.3 y 5.3.3)', 'Mangueras de descarga(9.2.4.1)'];
+            const okDisp = x.todos.every((l) => l.resultado !== 'rechaza');
             const gmin = x.gasto_min ?? '', gmax = x.gasto_max ?? '';
+            const anio = Number(x.anio_aprobacion) || 0;
+            const nm = (String(x.norma || '').match(/2005|2011|2017/) || [])[0] || (anio >= 2017 ? '2017' : anio >= 2011 ? '2011' : '');
             if (!x.aprobacion_dgn || gmin === '' || gmax === '') faltaDisp.push(x.serie || 'sin serie');
-            return `<div class="met" style="margin-top:6px"><p style="margin:2px 0"><b>Dispensario</b><br>Marca: ${v(x.marca)} &nbsp; Modelo: ${v(x.modelo)} &nbsp; No.: ${v(x.serie)}</p>
-                <table style="width:100%"><tr><td style="width:48%;vertical-align:top;border:0;padding:0">
-                    <table><tr><th>VERFICACIÓN VISUAL<br>Puntos a Inspeccionar de la NOM-005-SCFI-2017</th><th>Cumple</th><th>No cumple</th></tr>
-                    ${pts.map((t) => `<tr><td style="text-align:left">${t}</td><td>${si}</td><td>${no}</td></tr>`).join('')}</table>
-                </td><td style="vertical-align:top;border:0;padding:0 0 0 8px">
-                    <table><tr><th colspan="5">APROBACIÓN DE MODELO O PROTOTIPO (ALCANCE DE MEDICIÓN)</th></tr>
-                    <tr><td colspan="5" style="text-align:left">No de Aprobación DGN: ${v(x.aprobacion_dgn) || '<span class="vac">________________</span>'}</td></tr>
-                    <tr><th>Puntos a Inspeccionar</th><th>Min (L/min)</th><th>Max (L/min)</th><th>1/10 del Max</th><th>Cumple</th></tr>
-                    <tr><td>NOM-005-SCFI-2017</td><td>${v(gmin)}</td><td>${v(gmax)}</td><td>${gmax !== '' ? Number(gmax) / 10 : ''}</td><td>${gmin !== '' && gmax !== '' ? (Number(gmin) <= Number(gmax) / 10 ? 'X' : 'No cumple') : ''}</td></tr>
-                    <tr><td colspan="5" style="text-align:left;font-size:7px">El gasto mínimo de un sistema para medición declarado por el fabricante no debe ser menor a la décima parte del gasto máximo.</td></tr></table>
-                </td></tr></table></div>`;
+            if (!x.norma) faltaNorma.push(x.serie || 'sin serie');
+            const hay = gmin !== '' && gmax !== '';
+            const okRango = hay && Number(gmin) > 0 && Number(gmin) < Number(gmax);
+            const ok10 = hay && Number(gmin) <= Number(gmax) / 10;
+            // Renglón de norma: si aplica muestra gastos y Cumple/No cumple; si no aplica marca "No aplica".
+            const renglon = (etq, norma, conDecimo, ok) => {
+                if (!nm) return `<td>${etq}</td><td></td><td>${conDecimo ? '' : ''}</td><td></td><td></td><td></td><td></td>`;
+                if (nm !== norma) return `<td>${etq}</td><td></td><td></td><td></td><td></td><td></td><td>X</td>`;
+                return `<td>${etq}</td><td>${v(gmin)}</td><td>${v(gmax)}</td><td>${conDecimo && gmax !== '' ? Number((Number(gmax) / 10).toFixed(2)) : ''}</td><td>${hay && ok ? 'X' : ''}</td><td>${hay && !ok ? 'X' : ''}</td><td></td>`;
+            };
+            const der = [
+                '<th>Puntos a Inspeccionar de la NOM-005-SCFI-2017</th><th>Min (L/min)</th><th>Max (L/min)</th><th></th><th>Cumple</th><th>No cumple</th><th>No aplica</th>',
+                renglon('NOM-005-SCFI-2005', '2005', false, okRango),
+                renglon('NOM-005-SCFI-2005', '2005', false, okRango),
+                renglon('NOM-005-SCFI-2011', '2011', false, okRango),
+                '<td colspan="7">El gasto mínimo de un sistema para medición declarado por el fabricante no debe ser menor a la décima parte del gasto máximo.</td>',
+                '<th>Puntos a Inspeccionar de la NOM-005-SCFI-2017</th><th>Min (L/min)</th><th>Max (L/min)</th><th>1/10 del Max</th><th>Cumple</th><th>No cumple</th><th>No aplica</th>',
+                renglon('NOM-005-SCFI-2017', '2017', true, ok10),
+                '<td></td><td></td><td></td><td></td><td></td><td></td><td></td>',
+                '<td></td><td></td><td></td><td></td><td></td><td></td><td></td>',
+            ];
+            const izq = pts.map(([t, n]) => { const ok = okDisp && okP(n); return `<td style="text-align:left">${t}</td><td>${ok ? 'X' : ''}</td><td>${ok ? '' : 'X'}</td>`; });
+            return `<div class="met" style="margin-top:6px"><p class="bold" style="margin:6px 0 0;font-size:11px">INSPECCIÓN VISUAL CONFORME AL PUNTO 9.2 Y 9.3.2 DE LA NOM-005-SCFI-2017</p><p class="bold" style="margin:0 0 2px">Dispensario</p>
+                <table>
+                    <tr><td colspan="3">Marca: ${v(x.marca)}</td><td colspan="4">Modelo: ${v(x.modelo)}</td><td colspan="3">No.: ${v(x.serie)}</td></tr>
+                    <tr><th colspan="3">VERFICACIÓN VISUAL</th><th colspan="7">APROBACIÓN DE MODELO O PROTOTIPO (ALCANCE DE MEDICIÓN)</th></tr>
+                    <tr><th style="width:17%">Puntos a Inspeccionar de la NOM-005-SCFI-2017</th><th>Cumple</th><th>No cumple</th><td colspan="7" style="text-align:left"><b>No de Aprobación DGN: ${v(x.aprobacion_dgn) || '<span class="vac">________________</span>'}</b></td></tr>
+                    ${izq.map((l, k) => `<tr>${l}${der[k]}</tr>`).join('')}
+                </table></div>`;
         });
-        for (let k = 0; k < visual.length; k += 2) paginas.push(`${k === 0 ? '<p class="c bold" style="margin:8px 0 2px">INSPECCIÓN VISUAL CONFORME AL PUNTO 9.2 Y 9.3.2 DE LA NOM-005-SCFI-2017</p>' : ''}${visual.slice(k, k + 2).join('')}`);
+        for (let k = 0; k < visual.length; k += 2) paginas.push(visual.slice(k, k + 2).join(''));
         if (faltaDisp.length) avisos.push(`Dispensario(s) sin aprobación DGN o gastos mín/máx (Catálogos → Clientes → Estaciones → Dispensarios): ${faltaDisp.join(', ')}.`);
+        if (faltaNorma.length) avisos.push(`Dispensario(s) sin norma (2005/2011/2017) capturada en la Verificación visual o en el catálogo: ${faltaNorma.join(', ')}.`);
         if (!visual.length) paginas.push('<p class="c bold">INSPECCIÓN VISUAL CONFORME AL PUNTO 9.2 Y 9.3.2 DE LA NOM-005-SCFI-2017</p><p class="c vac">Sin dispensarios capturados.</p>');
 
         // Hoja final: observaciones, equipo patrón, firmas y fórmulas

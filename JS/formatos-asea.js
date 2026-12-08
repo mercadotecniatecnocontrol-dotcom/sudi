@@ -78,7 +78,10 @@
         const reqs = r2.data || [];
         const f = asea?.ficha || {};
         const verNombre = ver?.nombre_completo || o.datos_anterior?.verificador_nombre || '';
-        return { o, est: est || {}, asea: asea || {}, f, cli: cli || {}, tanques, reqs, ver: ver || {}, verNombre, ger: ger || {} };
+        // Croquis: el archivo vive en el bucket privado sudi-archivos; se firma una URL temporal para el documento.
+        let croquisUrl = '';
+        if (f.serv_sketch_storage) { try { croquisUrl = await DB.urlArchivo(f.serv_sketch_storage, 3600 * 6); } catch (_) { croquisUrl = ''; } }
+        return { o, est: est || {}, asea: asea || {}, f, cli: cli || {}, tanques, reqs, ver: ver || {}, verNombre, ger: ger || {}, croquisUrl };
     }
 
     // ---------------- Textos derivados ----------------
@@ -406,7 +409,7 @@
             <div class="marco">${textoTanques(d)}</div>
             <div class="marco" style="margin-top:24px">${textoInstalacion(d)}</div>
             ${pie(2)}</div>`;
-        const croquis = T(d.f.serv_sketch);
+        const croquis = d.croquisUrl || T(d.f.serv_sketch);
         const ds = docs(d);
         const p3 = `<div class="page">${enc}
             <p style="font-size:9.6px;margin:2px 0">De acuerdo a la inspección documental y ocular realizada, se reviso la siguiente información del proyecto:</p>

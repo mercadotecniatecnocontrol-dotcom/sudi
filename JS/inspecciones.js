@@ -851,7 +851,7 @@
             pat = await SUDICorridas.patron(DB, actual).catch(() => null);
         } catch (err) { toast(err.message, 'error'); return; }
         const filasF = lados.map((l) => {
-            const c = l.pruebas ? SUDICorridas.calcular(l.pruebas, pat) : null;
+            const c = !l.pruebas ? null : l.pruebas.origen === 'sudi_anterior' ? l.pruebas : SUDICorridas.calcular(l.pruebas, pat);
             const p = c && c.e_max !== null ? c : null;   // corridas guardadas pero vacías = sin capturar
             const ok = p && p.cumple_emt !== false && p.cumple_rep !== false && p.e_max !== null;
             return { l, p, ok };

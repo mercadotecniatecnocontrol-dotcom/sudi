@@ -1,4 +1,4 @@
-﻿<html lang="es" class="dark"><head></head><body class="bg-dark-900 text-gray-300 font-sans h-screen flex overflow-hidden antialiased">﻿
+<html lang="es" class="dark"><head></head><body class="bg-dark-900 text-gray-300 font-sans h-screen flex overflow-hidden antialiased">﻿
 
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -241,7 +241,9 @@
                 <div class="md:col-span-3"><label class="lbl">Observaciones</label><textarea id="o-obs" rows="2" class="inp resize-y"></textarea></div>
             </div>
             <div class="flex justify-end gap-3 px-6 py-4 border-t border-dark-700 bg-dark-900/40">
-                <button data-modal-close="" class="px-5 py-2.5 text-sm rounded-lg text-white bg-red-500/80 hover:bg-red-500"><i class="ph ph-x"></i> Cancelar</button>
+                <button id="o-cancelar-orden" type="button" class="hidden mr-auto px-4 py-2.5 text-sm rounded-lg text-red-300 border border-red-500/40 hover:bg-red-500/10"><i class="ph ph-prohibit"></i> Cancelar orden</button>
+                <button id="o-reactivar-orden" type="button" class="hidden mr-auto px-4 py-2.5 text-sm rounded-lg text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/10"><i class="ph ph-arrow-counter-clockwise"></i> Re-activar orden</button>
+                <button data-modal-close="" class="px-5 py-2.5 text-sm rounded-lg text-white bg-red-500/80 hover:bg-red-500"><i class="ph ph-x"></i> Cerrar</button>
                 <button id="o-guardar" data-editor class="px-5 py-2.5 text-sm rounded-lg font-medium text-dark-900 bg-brand-yellow hover:bg-yellow-400">Guardar</button>
             </div>
         </div>
@@ -435,7 +437,7 @@
                 if (o.autorizada) {
                     if (!admin) return;
                     App.confirmAction({
-                        title: '¿Quitar autorización?', message: o.folio, confirmLabel: 'Quitar',
+                        title: '¿Re-activar autorización de PDF?', message: `${o.folio}: se quita la autorización para poder corregir datos y PDFs; después se vuelve a autorizar.`, confirmLabel: 'Re-activar',
                         onConfirm: async () => {
                             try { await DB.actualizar('sudi_asea_ordenes', o.id, { autorizada: false, autorizada_por: null, autorizada_en: null }); await cargarOrdenes(); }
                             catch (err) { toast(err.message, 'error'); }
@@ -526,8 +528,36 @@
                 $('o-obs').value = o?.observaciones || '';
                 document.querySelectorAll('#modal-orden .inp').forEach((el) => { el.classList.remove('err'); if (ro && el.id !== 'o-folio') el.disabled = true; });
                 if (!o) previewFolio();
+                $('o-cancelar-orden').classList.toggle('hidden', !(o && editor && o.estatus !== 'cancelada'));
+                $('o-reactivar-orden').classList.toggle('hidden', !(o && admin && o.estatus === 'cancelada'));
                 App.openModal('modal-orden');
             }
+
+            // Cancelar / re-activar orden (como el SUDI anterior)
+            $('o-cancelar-orden').addEventListener('click', () => {
+                const o = editando; if (!o) return;
+                const motivo = window.prompt(`Motivo de cancelación de ${o.folio}:`, '');
+                if (motivo === null) return;
+                if (!motivo.trim()) { toast('Escribe el motivo de la cancelación.', 'warning'); return; }
+                App.withLoading($('o-cancelar-orden'), { task: async () => {
+                    try {
+                        await DB.actualizar('sudi_asea_ordenes', o.id, { estatus: 'cancelada', autorizada: false, cancelada_motivo: motivo.trim(), cancelada_por: DB.perfil?.nombre_completo || DB.perfil?.correo || null, cancelada_en: new Date().toISOString() });
+                        toast(`${o.folio} cancelada.`); App.closeModal('modal-orden'); await cargarOrdenes();
+                    } catch (err) { toast(err.message, 'error'); }
+                } });
+            });
+            $('o-reactivar-orden').addEventListener('click', () => {
+                const o = editando; if (!o) return;
+                App.confirmAction({
+                    title: `¿Re-activar ${o.folio}?`, message: 'La orden vuelve a En trámite (o Realizada si ya tiene fecha de fin).', confirmLabel: 'Re-activar', danger: false,
+                    onConfirm: async () => {
+                        try {
+                            await DB.actualizar('sudi_asea_ordenes', o.id, { estatus: o.fecha_fin ? 'realizada' : 'en_tramite', cancelada_motivo: null, cancelada_por: null, cancelada_en: null });
+                            toast(`${o.folio} re-activada.`); App.closeModal('modal-orden'); await cargarOrdenes();
+                        } catch (err) { toast(err.message, 'error'); }
+                    },
+                });
+            });
             $('btn-nueva').addEventListener('click', () => abrir(null));
 
             $('o-guardar').addEventListener('click', () => {

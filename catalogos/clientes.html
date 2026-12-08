@@ -358,6 +358,14 @@
                                 <option value="626">Régimen Simplificado de Confianza</option>
                             </select>
                         </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-300 mb-2">Método de pago</label>
+                            <select id="cli-pago" class="w-full bg-dark-900 border border-dark-600 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-yellow"><option value="">Selecciona</option><option>Transferencia</option><option>Efectivo</option><option>Cheque nominativo</option><option>Otro</option></select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-300 mb-2">Últimos 4 dígitos de la cuenta</label>
+                            <input id="cli-cuenta4" maxlength="4" inputmode="numeric" class="w-full bg-dark-900 border border-dark-600 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-yellow" placeholder="1234">
+                        </div>
                     </div>
                 </div>
 
@@ -483,6 +491,26 @@
                                     <input type="text" id="est-lng" inputmode="decimal" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="-106.0889">
                                 </div>
                                 <div>
+                                    <label class="block text-xs font-semibold text-gray-400 mb-1.5">RFC de la estación</label>
+                                    <input type="text" id="est-rfc" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="RFC">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-400 mb-1.5">UTM-X</label>
+                                    <input type="text" id="est-utm-x" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-400 mb-1.5">UTM-Y</label>
+                                    <input type="text" id="est-utm-y" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-400 mb-1.5">Hemisferio</label>
+                                    <input type="text" id="est-hemisferio" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="N">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-400 mb-1.5">Zona UTM</label>
+                                    <input type="text" id="est-zona-utm" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="13">
+                                </div>
+                                <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5"># Dispensarios</label>
                                     <input type="number" min="0" id="est-dispensarios" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow">
                                 </div>
@@ -554,7 +582,7 @@
                 SCFI: 'bg-blue-500/10 text-blue-400 font-bold px-2.5 py-1 rounded-md text-[10px] border border-blue-500/20 uppercase tracking-wide',
                 ASEA: 'bg-emerald-500/10 text-emerald-400 font-bold px-2.5 py-1 rounded-md text-[10px] border border-emerald-500/20 uppercase tracking-wide',
             };
-            const EST_COLS = 'id, cliente_id, nombre, nombre_comercial, razon_social, permiso, numero_estacion, encargado, direccion, colonia, municipio, estado, codigo_postal, lat, lng, numero_dispensarios, numero_mangueras, numero_tanques, activo';
+            const EST_COLS = 'id, cliente_id, nombre, nombre_comercial, razon_social, permiso, numero_estacion, encargado, direccion, colonia, municipio, estado, codigo_postal, lat, lng, rfc_estacion, utm_x, utm_y, hemisferio, zona_utm, numero_dispensarios, numero_mangueras, numero_tanques, activo';
 
             const modal = $('modal-nuevo-cliente');
             const tbody = $('clientes-tbody');
@@ -731,6 +759,8 @@
                 $('cli-direccion').value = c.direccion_fiscal || '';
                 $('cli-cp').value = c.codigo_postal || '';
                 $('cli-regimen').value = c.regimen_fiscal || '';
+                if ($('cli-pago')) $('cli-pago').value = c.metodo_pago || '';
+                if ($('cli-cuenta4')) $('cli-cuenta4').value = c.cuenta_ultimos4 || '';
                 $('cli-ct-nombre').value = p.nombre || '';
                 $('cli-ct-puesto').value = p.puesto || '';
                 $('cli-ct-tel').value = p.telefono || '';
@@ -820,6 +850,8 @@
                     direccion_fiscal: $('cli-direccion').value.trim() || null,
                     codigo_postal: $('cli-cp').value.trim() || null,
                     regimen_fiscal: $('cli-regimen').value || null,
+                    metodo_pago: $('cli-pago')?.value || null,
+                    cuenta_ultimos4: ($('cli-cuenta4')?.value || '').replace(/\D/g, '').slice(-4) || null,
                     representante: principal.nombre || null,
                     telefono: principal.telefono || null,
                     correo: principal.correo || null,
@@ -986,6 +1018,7 @@
                 'est-nombre': 'nombre_comercial', 'est-numero': 'numero_estacion', 'est-permiso': 'permiso',
                 'est-encargado': 'encargado', 'est-direccion': 'direccion', 'est-colonia': 'colonia',
                 'est-municipio': 'municipio', 'est-estado': 'estado', 'est-cp': 'codigo_postal',
+                'est-rfc': 'rfc_estacion', 'est-utm-x': 'utm_x', 'est-utm-y': 'utm_y', 'est-hemisferio': 'hemisferio', 'est-zona-utm': 'zona_utm',
             };
             const EST_NUM = { 'est-dispensarios': 'numero_dispensarios', 'est-mangueras': 'numero_mangueras', 'est-tanques': 'numero_tanques' };
 

@@ -709,8 +709,21 @@
                     + `<div><p class="text-[11px] uppercase tracking-wider text-brand-yellow mb-2">Dispensarios</p><div class="grid grid-cols-2 md:grid-cols-3 gap-3">
                         <div><label class="lbl">Módulos despachadores</label><input class="inp !py-2" id="estf-tdisp" type="number" min="0" value="${esc(a.total_dispensarios ?? '')}"></div>
                         <div><label class="lbl">Módulos satélite</label><input class="inp !py-2" id="estf-tsat" type="number" min="0" value="${esc(a.total_satelites ?? '')}"></div></div>
-                        ${(a.dispensarios || []).length ? `<p class="text-xs text-gray-400 mt-2">${(a.dispensarios || []).map((x) => `Disp. ${esc(x.disp_number)}: ${esc(x.disp_petro_id)}`).join(' · ')}</p>` : ''}</div>`;
+                        ${(a.dispensarios || []).length ? `<p class="text-xs text-gray-400 mt-2">${(a.dispensarios || []).map((x) => `Disp. ${esc(x.disp_number)}: ${esc(x.disp_petro_id)}`).join(' · ')}</p>` : ''}</div>
+                    <div><p class="text-[11px] uppercase tracking-wider text-brand-yellow mb-2">Croquis de localización (sale en el Acta)</p>
+                        <div class="flex flex-col md:flex-row gap-3 items-start">
+                            <div id="estf-croquis-prev" class="w-64 h-44 bg-dark-900 border border-dark-700 rounded-xl flex items-center justify-center text-xs text-gray-500 overflow-hidden">Sin croquis</div>
+                            <div class="space-y-2"><input type="file" id="estf-croquis" accept="image/*" class="text-xs text-gray-300">
+                                <p class="text-[11px] text-gray-500">Al guardar la estación se sube la imagen nueva.</p></div>
+                        </div></div>`;
+                croquisRuta = f.serv_sketch_storage || '';
+                if (croquisRuta) DB.urlArchivo(croquisRuta).then((u) => { $('estf-croquis-prev').innerHTML = `<img src="${esc(u)}" class="max-w-full max-h-full object-contain">`; }).catch(() => {});
+                $('estf-croquis').addEventListener('change', () => {
+                    const fl = $('estf-croquis').files[0];
+                    if (fl) $('estf-croquis-prev').innerHTML = `<img src="${URL.createObjectURL(fl)}" class="max-w-full max-h-full object-contain">`;
+                });
             }
+            let croquisRuta = '';
             function leerFicha(previa) {
                 const f = { ...(previa || {}) };
                 document.querySelectorAll('#estf-ficha [data-ficha]').forEach((el) => { f[el.dataset.ficha] = el.value.trim(); });
@@ -719,11 +732,13 @@
 
             async function guardarAsea(estacionId) {
                 const previa = editEst ? datosAsea(editEst) : {};
+                const archivo = $('estf-croquis')?.files?.[0];
+                if (archivo) croquisRuta = await DB.subirArchivo(`asea/croquis/${estacionId}`, archivo);
                 const n = (id) => { const v = $(id)?.value; return v === '' || v === undefined ? null : parseInt(v, 10); };
                 const { error } = await DB.sb.from('sudi_asea_estaciones').upsert({
                     estacion_id: estacionId, tipo: txt('estf-tipo'), norma_en_vigor: $('estf-norma').checked,
                     representante: up('estf-rep'), actualizado_en: ahora(), actualizado_por: DB.perfil?.correo || 'SUDI',
-                    ficha: leerFicha(previa.ficha), total_dispensarios: n('estf-tdisp'), total_satelites: n('estf-tsat'),
+                    ficha: { ...leerFicha(previa.ficha), serv_sketch_storage: croquisRuta || null }, total_dispensarios: n('estf-tdisp'), total_satelites: n('estf-tsat'),
                 });
                 if (error) throw new Error(DB.mensajeError(error));
             }

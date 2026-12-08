@@ -1,24 +1,30 @@
 /**
  * corridas-scfi.js — Captura de corridas metrológicas por lado (NOM-005-SCFI-2017).
- * 3 gastos (máximo, medio, mínimo) × 3 corridas: Lc, E.Rep, T(min), T(°C) y lectura del dispensario (mL).
- * Cálculo:  Cts = 1 + α(Tmv − 20), α = 0.0000477
- *           Vcmv = (V20 + Lc·Kc)·Cts          (mL)
- *           E = I − Vcmv                       (mL)
- *           qv = Vcmv / T                      (L/min)
- *           R = Emax − Emin (por gasto); se reporta el mayor.
+ * 3 gastos (máximo, medio, mínimo) × 3 corridas: Lc, T(min), T(°C) y lectura del dispensario (mL).
+ *
+ * Cálculo IGUAL al SUDI anterior (comprobado con los dictámenes DI-CAL-26-01-799 y DI-CAL-26-03-788):
+ *   Cts   = 1 + α(Tmv − 20), α = 0.0000477, Tmv fija = 23 °C (la T(°C) capturada NO cambia el Vcmv)
+ *   Vcmv  = V20·Cts + Lc·(10·Kc)          (mL)   Lc en divisiones de 10 mL; Kc = factor del certificado (≈1)
+ *   E     = I − Vcmv                       (mL)   I = lectura del dispensario
+ *   Dif   = I − volumen nominal (20000)    (mL)
+ *   qv    = Vcmv / 1000 / T                (L/min)
+ *   E.Rep = Emax − Emin de cada gasto (se calcula solo; se compara contra la repetibilidad tolerada)
+ *   Se reporta el mayor E.Rep de los tres gastos y el E de mayor valor absoluto.
  * Guarda en sudi_scfi_instrumentos.pruebas (rpc sudi_scfi_guardar_pruebas, SQL 0021).
- * Lo consume JS/formatos-scfi.js (bloqueMetrologico) para las hojas 3–4 del Dictamen.
+ * Lo consume JS/formatos-scfi.js (bloqueMetrologico) para las hojas de corridas del Dictamen,
+ * que además recalcula con estas mismas fórmulas al generar el dictamen.
  * Uso: SUDICorridas.abrir({ DB, inspeccion, lado, soloLectura, onGuardado })
  */
 (() => {
     'use strict';
     const ALFA = 0.0000477;
+    const TMV = 23;                 // temperatura fija de la medida volumétrica usada por el SUDI anterior
     const GASTOS = [['max', 'Gasto máximo'], ['med', 'Gasto medio'], ['min', 'Gasto mínimo']];
-    const CAMPOS = [['lc', 'Lc (div)'], ['rep', 'E.Rep (mL)'], ['t', 'T (min)'], ['temp', 'T (°C)'], ['lect', 'Dispensario (mL)']];
+    const CAMPOS = [['lc', 'Lc (div)'], ['t', 'T (min)'], ['temp', 'T (°C)'], ['lect', 'Dispensario (mL)']];
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const num = (x) => (x === '' || x === null || x === undefined || !Number.isFinite(Number(x)) ? null : Number(x));
     const r = (x, d) => (x === null ? null : Number(x.toFixed(d)));
-    const f = (x, d = 1) => (x === null || x === undefined ? '—' : Number(x).toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d }));
+    const f = (x, d = 2) => (x === null || x === undefined ? '—' : Number(x).toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d }));
 
     // Equipo patrón: el elegido en General; si no hay, el del verificador que realizó; si no, el del que firma.
     async function patron(DB, insp) {
@@ -29,43 +35,49 @@
         if (!vol) return null;
         let v20 = num(vol.valor_certificado) ?? num(vol.nominal_ml);
         if (v20 !== null && v20 < 1000) v20 *= 1000;          // capturado en litros → mL
-        let kc = num(vol.kc) ?? 10;                             // mL por división (escala de 10 mL)
-        if (kc < 1) kc *= 1000;                                 // capturado en L/div → mL/div
+        // Kc del certificado es un factor (≈1, ej. 0.982 o 1.023). Cada división de la escala vale 10 mL × Kc.
+        // Si alguien capturó directo los mL por división (ej. 10.23), se respeta.
+        const kc = num(vol.kc) ?? 1;
+        const mlDiv = kc > 2 ? kc : 10 * kc;
+        let nominal = num(vol.nominal_ml) ?? 20000;
+        if (nominal < 1000) nominal *= 1000;
         // Límites: los del equipo; si no están capturados, los de la NOM con Vn = nominal (L)
-        const vn = (num(vol.nominal_ml) ?? v20 ?? 20000) / 1000;
+        const vn = nominal / 1000;
         const emtEq = num(insp.tipo === 'inicial' ? (num(vol.emt_inicial) ?? vol.emt) : vol.emt);
         const emt = emtEq ?? (insp.tipo === 'inicial' ? 10 + 2 * vn : 20 + 4 * vn);
         const repetibilidad = num(vol.repetibilidad) ?? 20 + 2 * vn;
-        return { nombre: eq.nombre || '', serie: vol.id_interna || vol.serie || '', v20, kc, emt: r(emt, 1), repetibilidad: r(repetibilidad, 1) };
+        return { nombre: eq.nombre || '', serie: vol.id_interna || vol.serie || '', v20, kc, mlDiv, nominal, emt: r(emt, 2), repetibilidad: r(repetibilidad, 2) };
     }
 
     function calcular(entrada, pat) {
-        const out = { version: 1 };
+        const out = { version: 2 };
         const todosE = [], rs = [];
+        const cts = 1 + ALFA * (TMV - 20);
+        const nominal = pat?.nominal ?? 20000;
         GASTOS.forEach(([k]) => {
             const g = entrada[k] || {};
             const vcmv = [], e = [], qv = [], disp = [];
             for (let n = 0; n < 3; n++) {
-                const lc = num(g.lc?.[n]), temp = num(g.temp?.[n]), t = num(g.t?.[n]), I = num(g.lect?.[n]);
+                const lc = num(g.lc?.[n]), t = num(g.t?.[n]), I = num(g.lect?.[n]);
                 let V = null;
-                if (pat?.v20 !== null && pat?.v20 !== undefined && lc !== null && temp !== null) V = (pat.v20 + lc * pat.kc) * (1 + ALFA * (temp - 20));
+                if (pat?.v20 !== null && pat?.v20 !== undefined && lc !== null) V = pat.v20 * cts + lc * pat.mlDiv;
                 const E = V !== null && I !== null ? I - V : null;
-                vcmv.push(r(V, 1)); e.push(r(E, 1)); qv.push(V !== null && t ? r(V / 1000 / t, 2) : null);
-                disp.push(I, r(E, 1));
-                if (E !== null) todosE.push(E);
+                vcmv.push(r(V, 2)); e.push(r(E, 2)); qv.push(V !== null && t ? r(V / 1000 / t, 2) : null);
+                disp.push(I, I !== null ? r(I - nominal, 2) : null);
+                if (E !== null) todosE.push(r(E, 2));
             }
             const ev = e.filter((x) => x !== null);
-            const R = ev.length >= 2 ? r(Math.max(...ev) - Math.min(...ev), 1) : null;
+            const R = ev.length >= 2 ? r(Math.max(...ev) - Math.min(...ev), 2) : null;
             if (R !== null) rs.push(R);
-            out[k] = { lc: (g.lc || []).map(num), rep: (g.rep || []).map(num), t: (g.t || []).map(num), temp: (g.temp || []).map(num), lect: (g.lect || []).map(num), disp, vcmv, e, qv, r: R };
+            out[k] = { lc: (g.lc || []).map(num), t: (g.t || []).map(num), temp: (g.temp || []).map(num), lect: (g.lect || []).map(num), disp, vcmv, e, qv, r: R, rep: [R] };
         });
-        out.e_max = todosE.length ? r(todosE.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)), 1) : null;
+        out.e_max = todosE.length ? todosE.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)) : null;
         out.rep_resultado = rs.length ? Math.max(...rs) : null;
         out.emt = pat?.emt ?? null;
         out.repetibilidad = pat?.repetibilidad ?? null;
         out.cumple_emt = out.e_max !== null && out.emt !== null ? Math.abs(out.e_max) <= out.emt : null;
         out.cumple_rep = out.rep_resultado !== null && out.repetibilidad !== null ? out.rep_resultado <= out.repetibilidad : null;
-        out.patron = pat ? { serie: pat.serie, v20_ml: pat.v20, kc_ml: pat.kc, alfa: ALFA } : null;
+        out.patron = pat ? { serie: pat.serie, v20_ml: pat.v20, kc: pat.kc, ml_div: pat.mlDiv, nominal_ml: nominal, alfa: ALFA, tmv: TMV } : null;
         return out;
     }
 
@@ -80,22 +92,22 @@
         else if (pat.v20 === null) avisoPat = 'La medida volumétrica no tiene "Valor certificado" ni "Nominal (mL)" en SCFI → Equipos: no se puede calcular Vcmv.';
         const p0 = lado.pruebas || {};
         const ent = {};
-        // Valores por default en una captura nueva: lectura del dispensario 20000 mL y E.Rep 0 (editables)
+        // Valor por default en una captura nueva: lectura del dispensario 20000 mL (editable)
         const nueva = !lado.pruebas;
-        GASTOS.forEach(([k]) => { const g = p0[k] || {}; ent[k] = { lc: g.lc || [], rep: g.rep || (nueva ? [0, 0, 0] : []), t: g.t || [], temp: g.temp || [], lect: g.lect || (nueva ? [20000, 20000, 20000] : []) }; });
+        GASTOS.forEach(([k]) => { const g = p0[k] || {}; ent[k] = { lc: g.lc || [], t: g.t || [], temp: g.temp || [], lect: g.lect || (nueva ? [20000, 20000, 20000] : []) }; });
         // Rangos esperados capturados por el inspector en General (solo validan, no generan lecturas)
         const rng = { lc: [num(inspeccion.lc_min), num(inspeccion.lc_max)], temp: [num(inspeccion.temp_min), num(inspeccion.temp_max)] };
         const hayRango = rng.lc.some((x) => x !== null) || rng.temp.some((x) => x !== null);
-        const txtR = (r, u) => `${r[0] ?? '—'} a ${r[1] ?? '—'}${u}`;
+        const txtR = (rr, u) => `${rr[0] ?? '—'} a ${rr[1] ?? '—'}${u}`;
         const dis = soloLectura ? 'disabled' : '';
 
         const wrap = document.createElement('div');
         wrap.className = 'fixed inset-0 z-[100000] bg-black/70 backdrop-blur-sm flex items-start justify-center p-3 overflow-y-auto';
         wrap.innerHTML = `
-            <div class="bg-dark-800 border border-dark-700 rounded-2xl w-full max-w-4xl my-4">
+            <div class="bg-dark-800 border border-dark-700 rounded-2xl w-full max-w-5xl my-4">
                 <div class="flex items-center justify-between px-5 py-4 border-b border-dark-700">
                     <div><p class="text-white font-bold">Corridas · Lado ${esc(lado.lado)} · ${esc(lado.combustible || '')}</p>
-                        <p class="text-[11px] text-gray-400">Disp. ${esc(lado.dispensario || '—')} · ${esc(lado.marca || '')} ${esc(lado.modelo || '')} · Serie ${esc(lado.serie || '—')}${pat ? ` · Equipo ${esc(pat.nombre)} · MV ${esc(pat.serie)} · V20 ${f(pat.v20, 1)} mL · Kc ${f(pat.kc, 2)} mL/div` : ''}</p></div>
+                        <p class="text-[11px] text-gray-400">Disp. ${esc(lado.dispensario || '—')} · ${esc(lado.marca || '')} ${esc(lado.modelo || '')} · Serie ${esc(lado.serie || '—')}${pat ? ` · Equipo ${esc(pat.nombre)} · MV ${esc(pat.serie)} · V20 ${f(pat.v20, 1)} mL · Kc ${f(pat.kc, 3)} (${f(pat.mlDiv, 2)} mL/div)` : ''}</p></div>
                     <button type="button" data-c-cerrar class="text-gray-400 hover:text-white text-xl"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="p-5 space-y-4">
@@ -105,16 +117,16 @@
                     <div id="c-resumen" class="grid grid-cols-2 md:grid-cols-4 gap-2"></div>
                     ${GASTOS.map(([k, nom]) => `
                     <div class="border border-dark-700 rounded-xl overflow-x-auto">
-                        <table class="w-full min-w-[720px] text-xs">
-                            <thead class="bg-dark-900 text-gray-400"><tr><th class="px-2 py-2 text-left">${nom}</th>${CAMPOS.map(([, h]) => `<th class="px-1 py-2 font-semibold">${h}</th>`).join('')}<th class="px-2 text-brand-yellow">Vcmv (mL)</th><th class="px-2 text-brand-yellow">E (mL)</th><th class="px-2 text-brand-yellow">qv (L/min)</th></tr></thead>
+                        <table class="w-full min-w-[780px] text-xs">
+                            <thead class="bg-dark-900 text-gray-400"><tr><th class="px-2 py-2 text-left">${nom}</th>${CAMPOS.map(([, h]) => `<th class="px-1 py-2 font-semibold">${h}</th>`).join('')}<th class="px-2 text-brand-yellow">Dif (mL)</th><th class="px-2 text-brand-yellow">Vcmv (mL)</th><th class="px-2 text-brand-yellow">E (mL)</th><th class="px-2 text-brand-yellow">qv (L/min)</th></tr></thead>
                             <tbody>${[0, 1, 2].map((n) => `<tr class="border-t border-dark-700"><td class="px-2 text-gray-400">Corrida ${n + 1}</td>
                                 ${CAMPOS.map(([c]) => `<td class="px-1 py-1"><input ${dis} type="number" step="any" inputmode="decimal" data-g="${k}" data-c="${c}" data-n="${n}" value="${esc(ent[k][c][n] ?? '')}" class="${IN}"></td>`).join('')}
-                                <td class="px-2 text-right text-white" data-o="${k}-vcmv-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-e-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-qv-${n}"></td></tr>`).join('')}
-                                <tr class="border-t border-dark-700"><td colspan="9" class="px-2 py-1.5 text-right text-gray-400">Repetibilidad R = Emax − Emin: <b class="text-white" data-o="${k}-r"></b> mL</td></tr>
+                                <td class="px-2 text-right text-gray-300" data-o="${k}-dif-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-vcmv-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-e-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-qv-${n}"></td></tr>`).join('')}
+                                <tr class="border-t border-dark-700"><td colspan="9" class="px-2 py-1.5 text-right text-gray-400">E.Rep (repetibilidad) = Emax − Emin: <b class="text-white" data-o="${k}-r"></b> mL</td></tr>
                             </tbody>
                         </table>
                     </div>`).join('')}
-                    <p class="text-[11px] text-gray-500">Vcmv = (V20 + Lc·Kc)·Cts, Cts = 1 + α(T − 20), α = ${ALFA}. E = lectura del dispensario − Vcmv. qv = Vcmv / T. Se reporta el mayor R de los tres gastos y el E de mayor valor absoluto.</p>
+                    <p class="text-[11px] text-gray-500">Igual que el SUDI anterior: Vcmv = V20·Cts + Lc·(10·Kc), Cts = 1 + α(${TMV} − 20), α = ${ALFA}. E = lectura del dispensario − Vcmv. Dif = lectura − 20000. qv = Vcmv / T. E.Rep se calcula solo por gasto. Se reporta el mayor E.Rep de los tres gastos y el E de mayor valor absoluto.</p>
                 </div>
                 <div class="flex justify-end gap-2 px-5 py-4 border-t border-dark-700">
                     <button type="button" data-c-cerrar class="px-4 py-2 text-sm rounded-lg font-semibold bg-dark-900 border border-dark-700 text-gray-300 hover:text-white">${soloLectura ? 'Cerrar' : 'Cancelar'}</button>
@@ -147,19 +159,22 @@
             res = calcular(ent, pat);
             GASTOS.forEach(([k]) => {
                 for (let n = 0; n < 3; n++) {
+                    o(`${k}-dif-${n}`).textContent = f(res[k].disp[n * 2 + 1], 0);
                     o(`${k}-vcmv-${n}`).textContent = f(res[k].vcmv[n]);
                     const e = res[k].e[n], el = o(`${k}-e-${n}`);
                     el.textContent = f(e);
                     el.className = `px-2 text-right ${e !== null && res.emt !== null && Math.abs(e) > res.emt ? 'text-red-400 font-semibold' : 'text-white'}`;
                     o(`${k}-qv-${n}`).textContent = f(res[k].qv[n], 2);
                 }
-                o(`${k}-r`).textContent = f(res[k].r);
+                const rEl = o(`${k}-r`);
+                rEl.textContent = f(res[k].r);
+                rEl.className = res[k].r !== null && res.repetibilidad !== null && res[k].r > res.repetibilidad ? 'text-red-400' : 'text-white';
             });
             const caja = (t, v, extra) => `<div class="bg-dark-900 border border-dark-700 rounded-lg px-3 py-2"><p class="text-[11px] text-gray-500">${t}</p><p class="text-sm text-white font-bold">${v}</p>${extra ? `<p class="text-[11px]">${extra}</p>` : ''}</div>`;
             wrap.querySelector('#c-resumen').innerHTML = caja('Error máximo (mL)', f(res.e_max), veredicto(res.cumple_emt))
                 + caja('EMT ± (mL)', f(res.emt), '')
-                + caja('Repetibilidad (mL)', f(res.rep_resultado), veredicto(res.cumple_rep))
-                + caja('Límite repetibilidad (mL)', f(res.repetibilidad), '');
+                + caja('E.Rep mayor (mL)', f(res.rep_resultado), veredicto(res.cumple_rep))
+                + caja('Repetibilidad tolerada (mL)', f(res.repetibilidad), '');
         }
         refrescar();
         wrap.addEventListener('input', (e) => { if (e.target.matches('[data-g]')) refrescar(); });
@@ -186,5 +201,5 @@
         });
     }
 
-    window.SUDICorridas = { abrir, calcular, ALFA };
+    window.SUDICorridas = { abrir, calcular, patron, ALFA, TMV };
 })();

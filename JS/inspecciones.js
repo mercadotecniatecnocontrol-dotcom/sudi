@@ -382,11 +382,11 @@
     // Columnas del SQL 0018 que la vista sudi_v_scfi_insp_lista no trae: se leen de la tabla y se combinan.
     let avisoSql0018 = false;
     // Columnas del SQL 0022 (datos de campo del inspector y del visitado)
-    const COLS_0022 = 'inmovilizacion, fecha_orden_servicio, verificar_instrumentos, lc_min, lc_max, temp_min, temp_max, visitado';
+    const COLS_0022 = 'inmovilizacion, fecha_orden_servicio, verificar_instrumentos, lc_min, lc_max, temp_min, temp_max, visitado, visual';
     let avisoSql0022 = false;
     async function conExtras(data) {
         let { data: x, error } = await DB.sb.from('sudi_scfi_inspecciones').select(`fecha_termino, tiempo_total_min, equipo_id, ${COLS_0022}`).eq('id', data.id).single();
-        if (error && /inmovilizacion|fecha_orden_servicio|verificar_instrumentos|lc_m|temp_m|visitado/.test(error.message || '')) {
+        if (error && /inmovilizacion|fecha_orden_servicio|verificar_instrumentos|lc_m|temp_m|visitado|visual/.test(error.message || '')) {
             if (!avisoSql0022 && DB.esAdmin()) { avisoSql0022 = true; toast('Falta correr el SQL 0022 (inmovilización, rangos LC/temperatura y visitado).', 'warning'); }
             ({ data: x, error } = await DB.sb.from('sudi_scfi_inspecciones').select('fecha_termino, tiempo_total_min, equipo_id').eq('id', data.id).single());
         }
@@ -744,6 +744,152 @@
             await cargarCorridas();
             SUDICorridas.abrir({ DB, inspeccion: actual, lado: l, soloLectura: ro, onGuardado: () => pintarLados() });
         } catch (err) { toast(err.message, 'error'); }
+    }
+
+    // ---- Verificación visual (como el SUDI anterior): dispensarios con norma y gastos + 12 puntos ----
+    const PUNTOS_VISUAL = [
+        'Condiciones que generen desperfectos. (9.2)',
+        'Leyendas información importante para el consumidor. (9.2)',
+        'Tipo de producto a despachar en forma clara y precisa. (9.2)',
+        'Dispositivos contador o conmutador debe marcar ceros y debe indicar como mínimo el volumen de combustible líquido despachado, el precio por litro y el importe de la venta. (9.2)',
+        'Carátula indicadora. (9.2.2 y 5.3.2.3)',
+        'Mecanismo de ajuste. (9.2.2 y 5.3.3)',
+        'Mangueras de descarga. (9.2.4.1)',
+        'Limpieza equipo patrón UVA',
+        'Marcado de alcance de medición en gasto volumétrico para el cual está diseñado (solo dispensarios). Elemento primario de medición. (8.1 y 9.3.2)',
+        'Alcance medición declarado (9.3.2). Solo aprobaciones NOM-005-SCFI-2011',
+        'Instrumentos de norma 2005',
+        'Nivelación de la medida volumétrica 7.2.4.1',
+    ];
+    const normS = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, '');
+    function ventana(html) {
+        const wrap = document.createElement('div');
+        wrap.className = 'fixed inset-0 z-[100000] bg-black/70 backdrop-blur-sm flex items-start justify-center p-3 overflow-y-auto';
+        wrap.innerHTML = html;
+        document.body.appendChild(wrap);
+        wrap.querySelectorAll('[data-v-cerrar]').forEach((b) => b.addEventListener('click', () => wrap.remove()));
+        return wrap;
+    }
+
+    async function abrirVisual() {
+        const ro = !puedeCapturar(actual) || actual.cerrada || actual.estatus === 'cancelada';
+        let disps = [];
+        try {
+            if (!lados) await cargarLados();
+            if (actual.estacion_id) disps = await DB.listar('sudi_estacion_dispensarios', { filtros: { estacion_id: actual.estacion_id, activo: true } }).catch(() => []);
+        } catch (err) { toast(err.message, 'error'); return; }
+        const grupos = [];
+        lados.forEach((l) => {
+            const k = normS(l.serie) || `D${l.dispensario}`;
+            let g = grupos.find((x) => x.k === k);
+            if (!g) { g = { k, serie: l.serie, marca: l.marca, modelo: l.modelo, n: 0, cat: disps.find((d) => normS(d.serie) && normS(d.serie) === normS(l.serie)) || null }; grupos.push(g); }
+            g.n++;
+        });
+        if (!grupos.length) disps.forEach((d) => grupos.push({ k: normS(d.serie), serie: d.serie, marca: d.marca, modelo: d.modelo, n: '—', cat: d }));
+        const pv = actual.visual?.puntos || {};
+        const marcado = (n) => (pv[n] === undefined ? true : !!pv[n]);
+        const dis = ro ? 'disabled' : '';
+        const cel = 'px-2 py-1 text-xs bg-dark-900 border border-dark-700 rounded text-white w-full disabled:opacity-70';
+        const wrap = ventana(`
+            <div class="bg-dark-800 border border-dark-700 rounded-2xl w-full max-w-4xl my-4">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-dark-700">
+                    <div><p class="text-white font-bold">Verificación ${esc(actual.folio)} · Verificación visual</p>
+                        <p class="text-[11px] text-gray-400">${esc(actual.razon_social || '')} · Estación ${esc(actual.estacion_nombre || '')} ${esc(actual.permiso || '')}</p></div>
+                    <button type="button" data-v-cerrar class="text-gray-400 hover:text-white text-xl"><i class="ph ph-x"></i></button>
+                </div>
+                <div class="p-5 space-y-4">
+                    <p class="text-sm text-white font-semibold">Dispensarios</p>
+                    <div class="overflow-x-auto border border-dark-700 rounded-xl"><table class="w-full text-xs min-w-[700px]">
+                        <thead class="bg-dark-900 text-gray-400"><tr>${['Serie', 'Marca', 'Modelo', 'Norma', 'Mangueras', 'Gasto Min (L/min)', 'Gasto Max (L/min)'].map((h) => `<th class="px-2 py-2 text-left">${h}</th>`).join('')}</tr></thead>
+                        <tbody>${grupos.length ? grupos.map((g, gi) => `<tr class="border-t border-dark-700" data-vg="${gi}">
+                            <td class="px-2 py-1.5 text-white">${esc(g.serie || '—')}</td><td class="px-2 text-gray-300">${esc(g.marca || '')}</td><td class="px-2 text-gray-300">${esc(g.modelo || '')}</td>
+                            <td class="px-1 w-24"><select ${dis || (g.cat ? '' : 'disabled')} data-v="norma" class="${cel}"><option value="">—</option>${['2005', '2011', '2017'].map((n) => `<option ${String(g.cat?.norma || '') === n ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
+                            <td class="px-2 text-gray-300">${esc(g.n)}</td>
+                            <td class="px-1 w-28"><input ${dis || (g.cat ? '' : 'disabled')} data-v="gasto_min" type="number" step="0.01" min="0" value="${esc(g.cat?.gasto_min ?? '')}" placeholder="No aplica" class="${cel}"></td>
+                            <td class="px-1 w-28"><input ${dis || (g.cat ? '' : 'disabled')} data-v="gasto_max" type="number" step="0.01" min="0" value="${esc(g.cat?.gasto_max ?? '')}" placeholder="No aplica" class="${cel}"></td></tr>`).join('')
+                            : '<tr><td colspan="7" class="py-6 text-center text-gray-500">Sin dispensarios. Carga los lados en "Lados y hologramas".</td></tr>'}</tbody>
+                    </table></div>
+                    ${grupos.some((g) => !g.cat) ? '<p class="text-[11px] text-amber-400">Hay dispensarios que no están en el catálogo de la estación: su norma y gastos se capturan en Catálogos → Clientes → Estaciones → Dispensarios.</p>' : ''}
+                    <p class="text-sm text-white font-semibold">CUMPLE CON:</p>
+                    <div class="space-y-1.5">${PUNTOS_VISUAL.map((t, n) => `<label class="flex items-start gap-3 text-sm text-gray-300 cursor-pointer"><input type="checkbox" ${dis} data-p="${n + 1}" ${marcado(n + 1) ? 'checked' : ''} class="accent-yellow-500 w-4 h-4 mt-0.5"><span><b class="text-white">${n + 1}</b> ${esc(t)}</span></label>`).join('')}</div>
+                </div>
+                <div class="flex justify-end gap-2 px-5 py-4 border-t border-dark-700">
+                    <button type="button" data-v-cerrar class="${BTN2}">${ro ? 'Cerrar' : 'Cancelar'}</button>
+                    ${ro ? '' : `<button type="button" id="v-guardar" class="${BTNY}"><i class="ph ph-floppy-disk"></i> Guardar y continuar</button>`}
+                </div>
+            </div>`);
+        wrap.querySelector('#v-guardar')?.addEventListener('click', async (ev) => {
+            const btn = ev.currentTarget;
+            btn.disabled = true;
+            const numV = (x) => (x === '' ? null : Number(x));
+            let avisoCat = '';
+            for (const tr of wrap.querySelectorAll('[data-vg]')) {
+                const g = grupos[Number(tr.dataset.vg)];
+                if (!g.cat) continue;
+                const val = (k) => tr.querySelector(`[data-v="${k}"]`).value;
+                const cambios = { norma: val('norma') || null, gasto_min: numV(val('gasto_min')), gasto_max: numV(val('gasto_max')) };
+                if (cambios.norma === (g.cat.norma ?? null) && cambios.gasto_min === (g.cat.gasto_min ?? null) && cambios.gasto_max === (g.cat.gasto_max ?? null)) continue;
+                try { await DB.actualizar('sudi_estacion_dispensarios', g.cat.id, cambios); Object.assign(g.cat, cambios); } catch (err) { avisoCat = err.message; }
+            }
+            if (avisoCat) toast(`No se pudo guardar la norma/gastos en el catálogo (${avisoCat}). Pide a un gerente que lo capture.`, 'warning');
+            const puntos = {};
+            wrap.querySelectorAll('[data-p]').forEach((c) => { puntos[c.dataset.p] = c.checked; });
+            const cambios = { visual: { puntos, guardado: new Date().toISOString() }, etapa_visual: true };
+            if (actual.estatus === 'programada') cambios.estatus = 'en_proceso';
+            const ok = await actualizar(cambios, 'Verificación visual guardada.');
+            if (ok) wrap.remove(); else btn.disabled = false;
+        });
+    }
+
+    // ---- Verificación final (como el SUDI anterior): resumen de corridas por manguera antes de cerrar ----
+    async function abrirFinal() {
+        const ro = !puedeCapturar(actual) || actual.cerrada || actual.estatus === 'cancelada';
+        let pat = null;
+        try {
+            if (!lados) await cargarLados();
+            await cargarCorridas();
+            pat = await SUDICorridas.patron(DB, actual).catch(() => null);
+        } catch (err) { toast(err.message, 'error'); return; }
+        const filasF = lados.map((l) => {
+            const p = l.pruebas ? SUDICorridas.calcular(l.pruebas, pat) : null;
+            const ok = p && p.cumple_emt !== false && p.cumple_rep !== false && p.e_max !== null;
+            return { l, p, ok };
+        });
+        const sin = filasF.filter((x) => !x.p).length;
+        const malos = filasF.filter((x) => x.p && !x.ok).length;
+        const flexTipo = actual.tipo === 'inicial' ? 'inicial' : 'flexograma';
+        const f2 = (x) => (x === null || x === undefined ? '—' : Number(x).toFixed(2));
+        const wrap = ventana(`
+            <div class="bg-dark-800 border border-dark-700 rounded-2xl w-full max-w-5xl my-4">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-dark-700">
+                    <div><p class="text-white font-bold">Verificación ${esc(actual.folio)} · Verificación final</p>
+                        <p class="text-[11px] text-gray-400">${esc(actual.razon_social || '')} · ${fmtFechaLarga(actual.fecha_inspeccion)}</p></div>
+                    <button type="button" data-v-cerrar class="text-gray-400 hover:text-white text-xl"><i class="ph ph-x"></i></button>
+                </div>
+                <div class="p-5 space-y-3">
+                    ${sin ? `<p class="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">${sin} manguera(s) sin corridas capturadas.</p>` : ''}
+                    ${malos ? `<p class="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">${malos} manguera(s) NO cumplen: revisa si deben quedar como "Rechaza".</p>` : ''}
+                    <div class="overflow-x-auto border border-dark-700 rounded-xl"><table class="w-full text-xs min-w-[860px]">
+                        <thead class="bg-dark-900 text-gray-400"><tr>${['Disp.', 'Lado', 'Producto', 'Serie', 'Flexograma', 'Distintivo', 'Precinto', 'E máx (mL)', 'E.Rep (mL)', 'Corridas', 'Resultado'].map((h) => `<th class="px-2 py-2 text-left">${h}</th>`).join('')}</tr></thead>
+                        <tbody>${filasF.map(({ l, p, ok }) => `<tr class="border-t border-dark-700">
+                            <td class="px-2 py-1.5 text-white">${esc(l.dispensario)}</td><td class="px-2 text-white">${esc(l.lado)}</td><td class="px-2 text-gray-300">${esc(l.combustible)}</td><td class="px-2 text-gray-300">${esc(l.serie)}</td>
+                            <td class="px-2 font-mono text-gray-300">${l.flexograma !== '' ? esc(fmtFolio(flexTipo, l.flexograma)) : '—'}</td><td class="px-2 font-mono text-gray-300">${l.distintivo !== '' ? esc(fmtFolio('distintivo', l.distintivo)) : '—'}</td><td class="px-2 font-mono text-gray-300">${l.precinto !== '' ? esc(fmtFolio('precinto', l.precinto)) : '—'}</td>
+                            <td class="px-2 text-right text-white">${f2(p?.e_max)}</td><td class="px-2 text-right text-white">${f2(p?.rep_resultado)}</td>
+                            <td class="px-2 ${!p ? 'text-amber-400' : ok ? 'text-emerald-400' : 'text-red-400'} font-semibold">${!p ? 'Sin capturar' : ok ? 'Cumple' : 'No cumple'}</td>
+                            <td class="px-2 ${l.resultado === 'rechaza' ? 'text-red-400' : 'text-emerald-400'}">${l.resultado === 'rechaza' ? 'Rechaza' : 'Aprueba'}</td></tr>`).join('') || '<tr><td colspan="11" class="py-6 text-center text-gray-500">Sin lados capturados.</td></tr>'}</tbody>
+                    </table></div>
+                    <p class="text-[11px] text-gray-500">Las corridas se capturan en "Lados y hologramas" → Corridas. Este resumen usa las mismas fórmulas del dictamen.</p>
+                </div>
+                <div class="flex justify-end gap-2 px-5 py-4 border-t border-dark-700">
+                    <button type="button" data-v-cerrar class="${BTN2}">Cerrar</button>
+                    ${ro ? '' : `<button type="button" id="vf-marcar" class="${BTNY}"><i class="ph ph-check"></i> ${actual.etapa_final ? 'Quitar verificación final' : 'Marcar verificación final'}</button>`}
+                </div>
+            </div>`);
+        wrap.querySelector('#vf-marcar')?.addEventListener('click', async () => {
+            const cambios = { etapa_final: !actual.etapa_final };
+            if (actual.estatus === 'programada') cambios.estatus = 'en_proceso';
+            if (await actualizar(cambios, cambios.etapa_final ? 'Verificación final marcada.' : 'Verificación final desmarcada.')) wrap.remove();
+        });
     }
 
     function siguienteLado() {
@@ -1126,6 +1272,8 @@
             const b = e.target.closest('[data-etapa]');
             if (b) {
                 const k = b.dataset.etapa;
+                if (k === 'etapa_visual') { abrirVisual(); return; }
+                if (k === 'etapa_final') { abrirFinal(); return; }
                 const cambios = { [k]: !actual[k] };
                 if (actual.estatus === 'programada') cambios.estatus = 'en_proceso';
                 actualizar(cambios);

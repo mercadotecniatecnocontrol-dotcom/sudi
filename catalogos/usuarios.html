@@ -239,9 +239,9 @@
                     <label class="block text-sm font-semibold text-gray-300 mb-2">Género:</label>
                     <select id="u-genero" class="w-full md:w-1/2 bg-dark-900 border border-dark-600 rounded-xl px-4 py-3 text-gray-300 focus:outline-none focus:border-brand-yellow focus:ring-1 focus:ring-brand-yellow transition-all appearance-none cursor-pointer">
                         <option value="">Selecciona una opción</option>
-                        <option value="m">Masculino</option>
-                        <option value="f">Femenino</option>
-                        <option value="o">Otro</option>
+                        <option value="masculino">Masculino</option>
+                        <option value="femenino">Femenino</option>
+                        <option value="otro">Otro</option>
                     </select>
                 </div>
 
@@ -285,7 +285,7 @@
             let roles = [];
             let rolEditando = null;
             const PERFILES = { administrador: 'Administrador', gerente: 'Gerente', tecnico_verificador: 'Técnico Verificador' };
-            const GENEROS = { m: 'Masculino', f: 'Femenino', o: 'Otro' };
+            const GENEROS = { masculino: 'Masculino', femenino: 'Femenino', otro: 'Otro', m: 'Masculino', f: 'Femenino', o: 'Otro' };
             const $ = (id) => document.getElementById(id);
             const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const toast = (m, tipo = 'success') => (window.App?.toast ? App.toast(m, tipo) : alert(m));

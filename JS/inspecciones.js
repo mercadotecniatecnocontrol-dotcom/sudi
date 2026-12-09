@@ -1190,7 +1190,9 @@
             cargarFormatos().then(() => SUDIFormatos.abrir(b.dataset.formato, actual.id, w))
                 .catch((err) => { w.close(); toast(err.message, 'error'); });
         }));
-        $('doc-correo').addEventListener('click', () => {
+        $('doc-correo').addEventListener('click', async () => {
+            const xs = await DB.listar('sudi_scfi_instrumentos', { filtros: { inspeccion_id: actual.id } }).catch(() => []);
+            if (xs.some((x) => x.pruebas?.practica)) { toast('Verificación de PRÁCTICA (capacitación): su dictamen no tiene validez y no se envía al cliente.', 'error'); return; }
             const asunto = `Dictamen ${i.folio} · ${i.razon_social || ''}`;
             const cuerpo = `Buen día.\n\nLe compartimos el dictamen ${i.folio} de la verificación realizada el ${fmtFechaLarga(i.fecha_inspeccion)} a la estación ${i.permiso || ''} ${i.estacion_nombre || ''}.\n\nTipo: ${TIPOS[i.tipo] || i.tipo}\n\nQuedamos a sus órdenes.\nJOMAR Verificaciones`;
             window.location.href = `mailto:${encodeURIComponent(i.cliente_correo || '')}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
@@ -1281,6 +1283,8 @@
                 return;
             }
             if (e.target.closest('#det-cerrar')) {
+                DB.listar('sudi_scfi_instrumentos', { filtros: { inspeccion_id: actual.id } }).then((xs) => {
+                    if (xs.some((x) => x.pruebas?.practica)) { toast('Esta verificación tiene corridas de PRÁCTICA (capacitación): no se puede cerrar. Captura las corridas reales o usa otra verificación.', 'error'); return; }
                 App.confirmAction({
                     title: 'Cerrar verificación', danger: false, confirmLabel: 'Cerrar',
                     message: `Se cerrará ${actual.folio}. Ya no se podrán cambiar lados ni bitácora sin que un gerente la reabra. ¿Continuar?`,
@@ -1295,6 +1299,7 @@
                         return actualizar(cambios, cambios.hora_fin ? `Verificación cerrada. Hora de término: ${cambios.hora_fin}.` : 'Verificación cerrada.');
                     },
                 });
+                }).catch((err) => toast(err.message, 'error'));
             }
             if (e.target.closest('#det-reabrir')) actualizar({ cerrada: false, estatus: 'en_proceso' }, 'Verificación reabierta.');
         });

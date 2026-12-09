@@ -3,7 +3,8 @@
  * 3 gastos (máximo, medio, mínimo) × 3 corridas: Lc, T(min), T(°C) y lectura del dispensario (mL).
  *
  * Cálculo IGUAL al SUDI anterior (comprobado con los dictámenes DI-CAL-26-01-799 y DI-CAL-26-03-788):
- *   Cts   = 1 + α(Tmv − 20), α = 0.0000477, Tmv fija = 23 °C (la T(°C) capturada NO cambia el Vcmv)
+ *   Cts   = 1 + α(Tmv − 20), α = 0.0000477, Tmv = T(°C) capturada en CADA corrida (temperatura de trabajo de la
+ *           medida volumétrica, NOM-005-SCFI-2017 7.2.5.2 y PT-01). Comprobado contra el historial del SUDI anterior.
  *   Vcmv  = V20·Cts + Lc·(10·Kc)          (mL)   Lc en divisiones de 10 mL; Kc = factor del certificado (≈1)
  *   E     = I − Vcmv                       (mL)   I = lectura del dispensario
  *   Dif   = I − volumen nominal (20000)    (mL)
@@ -18,7 +19,7 @@
 (() => {
     'use strict';
     const ALFA = 0.0000477;
-    const TMV = 23;                 // temperatura fija de la medida volumétrica usada por el SUDI anterior
+    const TMV = null;               // ya no hay temperatura fija: se usa la T(°C) de cada corrida
     const GASTOS = [['max', 'Gasto máximo'], ['med', 'Gasto medio'], ['min', 'Gasto mínimo']];
     const SOLO_PC = { temp: true, lect: true };   // en celular se ocultan: la temperatura va arriba y la lectura es 20000 por default
     const ULTIMA_TEMP = {};                         // última temperatura usada por verificación (se propone en los demás lados)
@@ -54,15 +55,15 @@
     function calcular(entrada, pat) {
         const out = { version: 2 };
         const todosE = [], rs = [];
-        const cts = 1 + ALFA * (TMV - 20);
         const nominal = pat?.nominal ?? 20000;
         GASTOS.forEach(([k]) => {
             const g = entrada[k] || {};
             const vcmv = [], e = [], qv = [], disp = [];
             for (let n = 0; n < 3; n++) {
-                const lc = num(g.lc?.[n]), t = num(g.t?.[n]), I = num(g.lect?.[n]);
+                const lc = num(g.lc?.[n]), t = num(g.t?.[n]), I = num(g.lect?.[n]), T = num(g.temp?.[n]);
+                const cts = T !== null ? 1 + ALFA * (T - 20) : null;   // sin temperatura no se puede corregir el volumen
                 let V = null;
-                if (pat?.v20 !== null && pat?.v20 !== undefined && lc !== null) V = pat.v20 * cts + lc * pat.mlDiv;
+                if (pat?.v20 !== null && pat?.v20 !== undefined && lc !== null && cts !== null) V = pat.v20 * cts + lc * pat.mlDiv;
                 const E = V !== null && I !== null ? I - V : null;
                 vcmv.push(r(V, 2)); e.push(r(E, 2)); qv.push(V !== null && t ? r(V / 1000 / t, 2) : null);
                 disp.push(I, I !== null ? r(I - nominal, 2) : null);
@@ -79,7 +80,7 @@
         out.repetibilidad = pat?.repetibilidad ?? null;
         out.cumple_emt = out.e_max !== null && out.emt !== null ? Math.abs(out.e_max) <= out.emt : null;
         out.cumple_rep = out.rep_resultado !== null && out.repetibilidad !== null ? out.rep_resultado <= out.repetibilidad : null;
-        out.patron = pat ? { serie: pat.serie, v20_ml: pat.v20, kc: pat.kc, ml_div: pat.mlDiv, nominal_ml: nominal, alfa: ALFA, tmv: TMV } : null;
+        out.patron = pat ? { serie: pat.serie, v20_ml: pat.v20, kc: pat.kc, ml_div: pat.mlDiv, nominal_ml: nominal, alfa: ALFA, tmv: 'corrida' } : null;
         return out;
     }
 
@@ -138,7 +139,7 @@
                             </tbody>
                         </table>
                     </div>`).join('')}
-                    <p class="text-[11px] text-gray-500">Igual que el SUDI anterior: Vcmv = V20·Cts + Lc·(10·Kc), Cts = 1 + α(${TMV} − 20), α = ${ALFA}. E = lectura del dispensario − Vcmv. Dif = lectura − 20000. qv = Vcmv / T. E.Rep se calcula solo por gasto. Se reporta el mayor E.Rep de los tres gastos y el E de mayor valor absoluto.</p>
+                    <p class="text-[11px] text-gray-500">Igual que el SUDI anterior: Vcmv = V20·Cts + Lc·(10·Kc), Cts = 1 + α(T − 20) con la T (°C) de cada corrida, α = ${ALFA}. E = lectura del dispensario − Vcmv. Dif = lectura − 20000. qv = Vcmv / T. E.Rep se calcula solo por gasto. Se reporta el mayor E.Rep de los tres gastos y el E de mayor valor absoluto.</p>
                 </div>
                 <div class="flex justify-end gap-2 px-5 py-4 border-t border-dark-700">
                     <button type="button" data-c-cerrar class="px-4 py-2 text-sm rounded-lg font-semibold bg-dark-900 border border-dark-700 text-gray-300 hover:text-white">${soloLectura ? 'Cerrar' : 'Cancelar'}</button>

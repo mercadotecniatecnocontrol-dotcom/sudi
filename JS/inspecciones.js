@@ -674,7 +674,7 @@
             <datalist id="dl-dist">${foliosInsp.distintivo.slice(0, 500).map((f) => `<option value="${fmtFolio('distintivo', f)}">`).join('')}</datalist>
             <datalist id="dl-prec">${foliosInsp.precinto.slice(0, 500).map((f) => `<option value="${fmtFolio('precinto', f)}">`).join('')}</datalist>
             <div class="overflow-x-auto border border-dark-700 rounded-xl">
-                <table class="w-full text-left min-w-[1200px]">
+                <table class="w-full text-left min-w-[1400px]">
                     <thead class="bg-dark-900 text-[11px] uppercase text-gray-400"><tr>
                         ${['#', 'Disp.', 'Lado', 'Combustible', 'Marca', 'Modelo', 'Serie', 'Flexograma', 'Distintivo', 'Precinto', 'Resultado', 'Corridas', ''].map((h) => `<th class="px-2 py-2 font-semibold">${h}</th>`).join('')}
                     </tr></thead>
@@ -686,8 +686,8 @@
                             <td class="px-1 w-14"><input ${dis} data-k="lado" value="${esc(l.lado)}" maxlength="3" class="${cel} uppercase text-center"></td>
                             <td class="px-1"><input ${dis} data-k="combustible" value="${esc(l.combustible)}" class="${cel}"></td>
                             <td class="px-1"><input ${dis} data-k="marca" value="${esc(l.marca)}" class="${cel}"></td>
-                            <td class="px-1"><input ${dis} data-k="modelo" value="${esc(l.modelo)}" class="${cel}"></td>
-                            <td class="px-1"><input ${dis} data-k="serie" value="${esc(l.serie)}" class="${cel}"></td>
+                            <td class="px-1 min-w-[170px]"><input ${dis} data-k="modelo" value="${esc(l.modelo)}" title="${esc(l.modelo)}" class="${cel}"></td>
+                            <td class="px-1 min-w-[140px]"><input ${dis} data-k="serie" value="${esc(l.serie)}" title="${esc(l.serie)}" class="${cel}"></td>
                             <td class="px-1 w-44"><input ${dis} data-k="flexograma" list="dl-flex" value="${l.flexograma !== '' ? esc(fmtFolio(flexTipo, l.flexograma)) : ''}" class="${cel} font-mono"></td>
                             <td class="px-1 w-28"><input ${dis} data-k="distintivo" list="dl-dist" value="${l.distintivo !== '' ? esc(fmtFolio('distintivo', l.distintivo)) : ''}" class="${cel} font-mono"></td>
                             <td class="px-1 w-32"><input ${dis} data-k="precinto" list="dl-prec" value="${l.precinto !== '' ? esc(fmtFolio('precinto', l.precinto)) : ''}" class="${cel} font-mono"></td>
@@ -959,12 +959,12 @@
                             <label class="flex items-center gap-3 px-4 py-2.5 bg-dark-900 rounded-t-xl cursor-pointer">
                                 <input type="checkbox" data-g="${gi}" class="accent-yellow-500 w-4 h-4">
                                 <span class="text-sm text-white font-semibold">Dispensario ${esc(g.dispensario ?? '—')}</span>
-                                <span class="text-[11px] text-gray-400">${esc(g.marca || '')} ${esc(g.modelo || '')} · Serie ${esc(g.serie || '—')} · ${g.items.length} manguera(s)</span>
+                                <span class="text-sm text-gray-300">${esc(g.marca || '')} ${esc(g.modelo || '')} · Serie ${esc(g.serie || '—')} · ${g.items.length} manguera(s)</span>
                             </label>
                             <div class="grid grid-cols-2 md:grid-cols-4 gap-2 p-3">
                                 ${g.items.map((x) => `<label class="flex items-center gap-2 text-xs text-gray-300 bg-dark-900/60 border border-dark-700 rounded-lg px-3 py-2 cursor-pointer">
                                     <input type="checkbox" data-m="${x.i}" data-mg="${gi}" ${marcadaIni(x) ? 'checked' : ''} class="accent-yellow-500 w-4 h-4">
-                                    <span><b class="text-white">Lado ${esc(x.lado || '—')}</b> · ${esc(x.combustible || '')}</span></label>`).join('')}
+                                    <span class="text-sm"><b class="text-white">Lado ${esc(x.lado || '—')}</b> · ${esc(x.combustible || 'Sin combustible')}</span></label>`).join('')}
                             </div>
                         </div>`).join('')}
                     </div>

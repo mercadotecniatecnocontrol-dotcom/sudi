@@ -23,6 +23,26 @@
     const GASTOS = [['max', 'Gasto máximo'], ['med', 'Gasto medio'], ['min', 'Gasto mínimo']];
     const SOLO_PC = { temp: true, lect: true };   // en celular se ocultan: la temperatura va arriba y la lectura es 20000 por default
     const ULTIMA_TEMP = {};                         // última temperatura usada por verificación (se propone en los demás lados)
+    // MODO PRÁCTICA (capacitación). Genera lecturas de ejemplo como lo hacía el SUDI anterior: Lc entero dentro del rango
+    // de LC, temperatura dentro del rango (subiendo corrida a corrida) y tiempos típicos por gasto. El lado queda marcado
+    // con practica: true para siempre: el dictamen sale con marca "CAPACITACIÓN – SIN VALIDEZ" y la verificación no se puede cerrar.
+    const T_PRACTICA = { max: [0.27, 0.33], med: [0.53, 0.67], min: [0.93, 1.07] };
+    function generarPractica(insp) {
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        const lcA = num(insp.lc_min) ?? -1, lcB = num(insp.lc_max) ?? 1;
+        const tA = num(insp.temp_min) ?? 20, tB = num(insp.temp_max) ?? 23;
+        const out = {}; let temp = Math.round(rnd(tA, Math.max(tA, tB - 1)));
+        GASTOS.forEach(([k]) => {
+            out[k] = { lc: [], t: [], temp: [], lect: [20000, 20000, 20000] };
+            for (let n = 0; n < 3; n++) {
+                out[k].lc.push(Math.round(rnd(lcA, lcB)));
+                out[k].t.push(Number(rnd(...T_PRACTICA[k]).toFixed(2)));
+                if (Math.random() < 0.35 && temp < tB) temp++;
+                out[k].temp.push(temp);
+            }
+        });
+        return out;
+    }
     const CAMPOS = [['lc', 'Lc (div)'], ['t', 'T (min)'], ['temp', 'T (°C)'], ['lect', 'Dispensario (mL)']];
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const num = (x) => (x === '' || x === null || x === undefined || !Number.isFinite(Number(x)) ? null : Number(x));
@@ -126,6 +146,7 @@
                             <input id="c-temp" type="number" step="any" inputmode="decimal" value="${esc(tempIni ?? '')}" class="w-32 px-2 py-2.5 md:py-1.5 text-base md:text-sm text-right bg-dark-800 border border-dark-600 rounded text-white focus:outline-none focus:border-brand-yellow"></div>
                         <p class="text-[11px] text-gray-400 flex-1 min-w-[200px]">Se copia a las 9 corridas de este lado. Si alguna corrida tuvo otra temperatura, corrígela en su renglón (en computadora). Solo captura Lc y T (min) de cada corrida: lo demás se calcula.</p>
                     </div>`}
+                    <div id="c-practica-aviso" class="${lado.pruebas?.practica ? '' : 'hidden'} text-sm font-bold text-red-300 bg-red-600/20 border-2 border-red-500 rounded-xl px-4 py-3">MODO PRÁCTICA (CAPACITACIÓN): estas lecturas son de ejemplo, no medidas. El dictamen sale con la marca "CAPACITACIÓN – SIN VALIDEZ" y esta verificación no se puede cerrar.</div>
                     <p id="c-fuera" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></p>
                     <div id="c-resumen" class="grid grid-cols-2 md:grid-cols-4 gap-2"></div>
                     ${GASTOS.map(([k, nom]) => `
@@ -143,6 +164,7 @@
                 </div>
                 <div class="flex justify-end gap-2 px-5 py-4 border-t border-dark-700">
                     <button type="button" data-c-cerrar class="px-4 py-2 text-sm rounded-lg font-semibold bg-dark-900 border border-dark-700 text-gray-300 hover:text-white">${soloLectura ? 'Cerrar' : 'Cancelar'}</button>
+                    ${soloLectura ? '' : '<button type="button" id="c-practica" class="mr-auto px-4 py-2 text-sm rounded-lg font-semibold bg-red-600/20 border border-red-500/60 text-red-300 hover:bg-red-600/30 inline-flex items-center gap-2" title="Solo para capacitación: llena lecturas de ejemplo"><i class="ph ph-graduation-cap"></i> Datos de práctica</button>'}
                     ${soloLectura ? '' : '<button type="button" id="c-guardar" class="px-4 py-2 text-sm rounded-lg font-semibold bg-brand-yellow text-dark-900 hover:bg-yellow-400 inline-flex items-center gap-2"><i class="ph ph-floppy-disk"></i> Guardar corridas</button>'}
                 </div>
             </div>`;
@@ -152,6 +174,7 @@
         // Historial migrado del SUDI anterior: se muestran sus valores originales hasta que alguien edite una celda
         let editado = false;
         const historico = lado.pruebas?.origen === 'sudi_anterior';
+        let practica = Boolean(lado.pruebas?.practica);
 
         function leer() {
             wrap.querySelectorAll('[data-g]').forEach((el) => { ent[el.dataset.g][el.dataset.c][Number(el.dataset.n)] = el.value; });
@@ -207,6 +230,14 @@
             const vis = [...wrap.querySelectorAll('#c-temp, [data-g]')].filter((el) => el.offsetParent !== null && !el.disabled);
             vis[vis.indexOf(e.target) + 1]?.focus();
         });
+        wrap.querySelector('#c-practica')?.addEventListener('click', () => {
+            const g = generarPractica(inspeccion);
+            wrap.querySelectorAll('[data-g]').forEach((el) => { el.value = g[el.dataset.g][el.dataset.c][Number(el.dataset.n)]; });
+            const tg = wrap.querySelector('#c-temp'); if (tg) tg.value = '';
+            practica = true; editado = true;
+            wrap.querySelector('#c-practica-aviso').classList.remove('hidden');
+            refrescar();
+        });
         const cerrar = () => wrap.remove();
         wrap.querySelectorAll('[data-c-cerrar]').forEach((b) => b.addEventListener('click', cerrar));
 
@@ -215,7 +246,7 @@
             refrescar();
             btn.disabled = true;
             try {
-                const datos = { ...res, actualizado: new Date().toISOString() };
+                const datos = { ...res, actualizado: new Date().toISOString(), ...(practica ? { practica: true } : {}) };
                 await DB.rpc('sudi_scfi_guardar_pruebas', { p_instrumento: String(lado.id), p_pruebas: datos });
                 lado.pruebas = datos;
                 const tg = num(wrap.querySelector('#c-temp')?.value);

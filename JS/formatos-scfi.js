@@ -67,6 +67,7 @@
         }));
         // Recalcula las corridas guardadas con las fórmulas del SUDI anterior (JS/corridas-scfi.js),
         // así los dictámenes de capturas viejas salen con los valores correctos.
+        const practica = lados.some((l) => l.pruebas?.practica);   // capacitación: el dictamen sale marcado sin validez
         if (window.SUDICorridas && lados.some((l) => l.pruebas)) {
             const pat = await SUDICorridas.patron(DB, i).catch(() => null);
             lados.forEach((l) => { if (l.pruebas && l.pruebas.origen !== 'sudi_anterior') l.pruebas = SUDICorridas.calcular(l.pruebas, pat); });   // el historial migrado del SUDI anterior se imprime tal cual
@@ -75,7 +76,7 @@
         const inspector = us[i.inspector_id] || us[i.realizo_id] || null;
         // Equipo patrón: el elegido en General; si no hay, el del verificador que realizó; si no, el del que firma.
         const equipo = (i.equipo_id && (equipos || []).find((e) => e.id === i.equipo_id)) || (equipos || []).find((e) => e.verificador_id === i.realizo_id) || (equipos || []).find((e) => e.verificador_id === i.inspector_id) || null;
-        return { i, est: est || {}, cli: cli || {}, lados, inspector, equipo };
+        return { i, est: est || {}, cli: cli || {}, lados, inspector, equipo, practica };
     }
 
     function domicilio(est) {
@@ -392,7 +393,9 @@
             <p style="font-size:7.8px;margin-top:20px;text-align:justify"><b>Observaciones</b><br>Fórmula para el volumen de la medida volumétrica corregido a la temperatura de trabajo Vcmv = (V20+Lc*Kc)Cts. Fórmula para el coeficiente por expansión térmica Cts = 1+α(Tmv-20 oC), α= 0,0000477°-1 para el acero inoxidable. El Error Máximo Tolerado en Inspección Inicial (EMT) es de EMT ≤ 10 (mL) + 2 (mL/L)·Vn (L), Para Inspección Periódica Y Extraordinaria es de EMT ≤ 20 (mL) + 4 (mL/L) · Vn (L), Error Tolerado De Ajuste A Cero 40% del ETM en una inspección periódica y extraordinaria . El Error de Repetibilidad es la diferencian máxima entre los errores de indicación obtenidos en mediciones efectuadas en un mismo gasto. R=Emax-Emin. La tolerancia del Error De Repetibilidad Tolerado = R≤20(ml)+2(ml/L)*Vn(L).</p>`);
 
         const total = paginas.length;
-        const cuerpo = paginas.map((c, n) => `<div class="page">${encabezado(d, n + 1, total)}${c}${pieDict()}</div>`).join('');
+        const marcaPractica = d.practica ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:50"><div style="transform:rotate(-35deg);font:900 54px Arial,sans-serif;color:rgba(220,0,0,.28);border:8px solid rgba(220,0,0,.28);padding:10px 30px;text-align:center;line-height:1.1">CAPACITACIÓN<br>SIN VALIDEZ</div></div>' : '';
+        if (d.practica) avisos.unshift('MODO PRÁCTICA: tiene corridas de ejemplo (capacitación). Este dictamen no tiene validez y no debe entregarse.');
+        const cuerpo = paginas.map((c, n) => `<div class="page" style="position:relative">${marcaPractica}${encabezado(d, n + 1, total)}${c}${pieDict()}</div>`).join('');
         return documento(`Dictamen ${i.folio}`, cuerpo, avisos, `Dictamen_${i.folio}`);
     }
 

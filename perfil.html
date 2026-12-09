@@ -237,7 +237,7 @@
             const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const toast = (m, t = 'success') => (window.App?.toast ? App.toast(m, t) : alert(m));
             const PERFILES = { administrador: 'Administrador', gerente: 'Gerente', tecnico_verificador: 'Técnico Verificador' };
-            const GENEROS = { m: 'Masculino', f: 'Femenino', o: 'Otro' };
+            const GENEROS = { masculino: 'Masculino', femenino: 'Femenino', otro: 'Otro', m: 'Masculino', f: 'Femenino', o: 'Otro' };
             const ESTATUS = {
                 programada: ['Programadas', 'text-blue-400'],
                 en_proceso: ['En proceso', 'text-amber-400'],

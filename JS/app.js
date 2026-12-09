@@ -30,7 +30,8 @@
         if (!container) {
             container = document.createElement('div');
             container.id = 'app-toast-container';
-            container.className = 'fixed top-6 right-6 z-[100] flex flex-col gap-3 w-80 max-w-[90vw]';
+            container.className = 'fixed top-6 right-6 flex flex-col gap-3 w-80 max-w-[90vw]';
+            container.style.zIndex = '2147483000'; // siempre encima de los modales (z 99999 / 100000)
             document.body.appendChild(container);
         }
         return container;

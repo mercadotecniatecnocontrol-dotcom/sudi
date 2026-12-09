@@ -20,6 +20,8 @@
     const ALFA = 0.0000477;
     const TMV = 23;                 // temperatura fija de la medida volumétrica usada por el SUDI anterior
     const GASTOS = [['max', 'Gasto máximo'], ['med', 'Gasto medio'], ['min', 'Gasto mínimo']];
+    const SOLO_PC = { temp: true, lect: true };   // en celular se ocultan: la temperatura va arriba y la lectura es 20000 por default
+    const ULTIMA_TEMP = {};                         // última temperatura usada por verificación (se propone en los demás lados)
     const CAMPOS = [['lc', 'Lc (div)'], ['t', 'T (min)'], ['temp', 'T (°C)'], ['lect', 'Dispensario (mL)']];
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const num = (x) => (x === '' || x === null || x === undefined || !Number.isFinite(Number(x)) ? null : Number(x));
@@ -98,6 +100,11 @@
         // Rangos esperados capturados por el inspector en General (solo validan, no generan lecturas)
         const rng = { lc: [num(inspeccion.lc_min), num(inspeccion.lc_max)], temp: [num(inspeccion.temp_min), num(inspeccion.temp_max)] };
         const hayRango = rng.lc.some((x) => x !== null) || rng.temp.some((x) => x !== null);
+        // Temperatura inicial: la que ya tenga este lado (si es una sola), o la última usada en esta verificación
+        const tempsLado = GASTOS.flatMap(([k]) => ent[k].temp).map(num).filter((x) => x !== null);
+        const tempIni = tempsLado.length && tempsLado.every((x) => x === tempsLado[0]) ? tempsLado[0]
+            : !tempsLado.length ? (ULTIMA_TEMP[inspeccion.id] ?? (num(inspeccion.temp_min) !== null && num(inspeccion.temp_min) === num(inspeccion.temp_max) ? num(inspeccion.temp_min) : null)) : null;
+        if (tempIni !== null && !tempsLado.length) GASTOS.forEach(([k]) => { ent[k].temp = [tempIni, tempIni, tempIni]; });
         const txtR = (rr, u) => `${rr[0] ?? '—'} a ${rr[1] ?? '—'}${u}`;
         const dis = soloLectura ? 'disabled' : '';
 
@@ -113,15 +120,20 @@
                 <div class="p-5 space-y-4">
                     ${avisoPat ? `<p class="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">${esc(avisoPat)}</p>` : ''}
                     ${hayRango ? `<p class="text-[11px] text-gray-400">Rango esperado · LC: <b class="text-white">${txtR(rng.lc, ' div')}</b> · Temperatura: <b class="text-white">${txtR(rng.temp, ' °C')}</b></p>` : ''}
+                    ${soloLectura ? '' : `<div class="flex flex-wrap items-end gap-3 bg-dark-900 border border-dark-700 rounded-xl px-4 py-3">
+                        <div><label class="block text-[11px] text-gray-400 mb-1">Temperatura de la prueba (°C)</label>
+                            <input id="c-temp" type="number" step="any" inputmode="decimal" value="${esc(tempIni ?? '')}" class="w-32 px-2 py-2.5 md:py-1.5 text-base md:text-sm text-right bg-dark-800 border border-dark-600 rounded text-white focus:outline-none focus:border-brand-yellow"></div>
+                        <p class="text-[11px] text-gray-400 flex-1 min-w-[200px]">Se copia a las 9 corridas de este lado. Si alguna corrida tuvo otra temperatura, corrígela en su renglón (en computadora). Solo captura Lc y T (min) de cada corrida: lo demás se calcula.</p>
+                    </div>`}
                     <p id="c-fuera" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></p>
                     <div id="c-resumen" class="grid grid-cols-2 md:grid-cols-4 gap-2"></div>
                     ${GASTOS.map(([k, nom]) => `
                     <div class="border border-dark-700 rounded-xl overflow-x-auto">
-                        <table class="w-full min-w-[780px] text-xs">
-                            <thead class="bg-dark-900 text-gray-400"><tr><th class="px-2 py-2 text-left">${nom}</th>${CAMPOS.map(([, h]) => `<th class="px-1 py-2 font-semibold">${h}</th>`).join('')}<th class="px-2 text-brand-yellow">Dif (mL)</th><th class="px-2 text-brand-yellow">Vcmv (mL)</th><th class="px-2 text-brand-yellow">E (mL)</th><th class="px-2 text-brand-yellow">qv (L/min)</th></tr></thead>
-                            <tbody>${[0, 1, 2].map((n) => `<tr class="border-t border-dark-700"><td class="px-2 text-gray-400">Corrida ${n + 1}</td>
-                                ${CAMPOS.map(([c]) => `<td class="px-1 py-1"><input ${dis} type="number" step="any" inputmode="decimal" data-g="${k}" data-c="${c}" data-n="${n}" value="${esc(ent[k][c][n] ?? '')}" class="${IN}"></td>`).join('')}
-                                <td class="px-2 text-right text-gray-300" data-o="${k}-dif-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-vcmv-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-e-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-qv-${n}"></td></tr>`).join('')}
+                        <table class="w-full md:min-w-[780px] text-sm md:text-xs">
+                            <thead class="bg-dark-900 text-gray-400"><tr><th class="px-2 py-2 text-left">${nom}</th>${CAMPOS.map(([c, h]) => `<th class="px-1 py-2 font-semibold ${SOLO_PC[c] ? 'hidden md:table-cell' : ''}">${h}</th>`).join('')}<th class="hidden md:table-cell px-2 text-brand-yellow">Dif (mL)</th><th class="hidden md:table-cell px-2 text-brand-yellow">Vcmv (mL)</th><th class="px-2 text-brand-yellow">E (mL)</th><th class="hidden md:table-cell px-2 text-brand-yellow">qv (L/min)</th></tr></thead>
+                            <tbody>${[0, 1, 2].map((n) => `<tr class="border-t border-dark-700"><td class="px-2 text-gray-400 whitespace-nowrap">Corrida ${n + 1}</td>
+                                ${CAMPOS.map(([c]) => `<td class="px-1 py-1 ${SOLO_PC[c] ? 'hidden md:table-cell' : ''}"><input ${dis} type="number" step="any" inputmode="decimal" enterkeyhint="next" data-g="${k}" data-c="${c}" data-n="${n}" value="${esc(ent[k][c][n] ?? '')}" class="${IN} py-2.5 md:py-1.5 text-base md:text-xs"></td>`).join('')}
+                                <td class="hidden md:table-cell px-2 text-right text-gray-300" data-o="${k}-dif-${n}"></td><td class="hidden md:table-cell px-2 text-right text-white" data-o="${k}-vcmv-${n}"></td><td class="px-2 text-right text-white" data-o="${k}-e-${n}"></td><td class="hidden md:table-cell px-2 text-right text-white" data-o="${k}-qv-${n}"></td></tr>`).join('')}
                                 <tr class="border-t border-dark-700"><td colspan="9" class="px-2 py-1.5 text-right text-gray-400">E.Rep (repetibilidad) = Emax − Emin: <b class="text-white" data-o="${k}-r"></b> mL</td></tr>
                             </tbody>
                         </table>
@@ -180,7 +192,20 @@
                 + caja('Repetibilidad tolerada (mL)', f(res.repetibilidad), '');
         }
         refrescar();
-        wrap.addEventListener('input', (e) => { if (e.target.matches('[data-g]')) { editado = true; refrescar(); } });
+        wrap.addEventListener('input', (e) => {
+            if (e.target.id === 'c-temp') {
+                wrap.querySelectorAll('[data-c="temp"]').forEach((el) => { el.value = e.target.value; });
+                editado = true; refrescar(); return;
+            }
+            if (e.target.matches('[data-g]')) { editado = true; refrescar(); }
+        });
+        // Enter pasa al siguiente campo visible (Lc → T(min) → siguiente corrida)
+        wrap.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' || !e.target.matches('[data-g], #c-temp')) return;
+            e.preventDefault();
+            const vis = [...wrap.querySelectorAll('#c-temp, [data-g]')].filter((el) => el.offsetParent !== null && !el.disabled);
+            vis[vis.indexOf(e.target) + 1]?.focus();
+        });
         const cerrar = () => wrap.remove();
         wrap.querySelectorAll('[data-c-cerrar]').forEach((b) => b.addEventListener('click', cerrar));
 
@@ -192,6 +217,8 @@
                 const datos = { ...res, actualizado: new Date().toISOString() };
                 await DB.rpc('sudi_scfi_guardar_pruebas', { p_instrumento: String(lado.id), p_pruebas: datos });
                 lado.pruebas = datos;
+                const tg = num(wrap.querySelector('#c-temp')?.value);
+                if (tg !== null) ULTIMA_TEMP[inspeccion.id] = tg;
                 const malo = res.cumple_emt === false || res.cumple_rep === false;
                 App.toast(malo ? 'Corridas guardadas. Ojo: el lado NO cumple; revisa si debe quedar como "Rechaza".' : 'Corridas guardadas.', malo ? 'warning' : 'success');
                 cerrar();

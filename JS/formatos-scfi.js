@@ -22,7 +22,7 @@
     const ALFA = 0.0000477;
     const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
     const TIPOS = {
-        periodica_1: 'Periódica', periodica_2: 'Periódica', extraordinaria_1: 'Extraordinaria', extraordinaria_2: 'Extraordinaria', inicial: 'Inicial',
+        periodica_1: 'Periódica 1er periodo', periodica_2: 'Periódica 2do periodo', extraordinaria_1: 'Extraordinaria 1er periodo', extraordinaria_2: 'Extraordinaria 2do periodo', inicial: 'Inicial',
     };
 
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -315,7 +315,6 @@
             <p>Nombre: ${v(nom)}<br>No de credencial: ${v(d.inspector?.credencial || d.inspector?.no_credencial)}<br>No de Solicitud de Servicio: ${v(i.folio)}</p>
             <p><b>Declaración del visitado:</b></p><div style="border-bottom:1px solid #999;height:40px"></div>
             <p style="text-align:justify">No habiendo más que agregar, se da por terminada esta diligencia a las ${hhmm(i.hora_fin) || '____'} horas del ${fecha(i.fecha_termino || i.fecha_inspeccion)} Levantándose el presente dictamen de verificación en términos de ley, la que después de leída fue firmada al calce y a al margen por todos los que en ella intervinieron entregándose original de la misma al visitado.</p>
-            <p>Latitud: ${v(est.lat)}<br>Longitud: ${v(est.lng)}</p>
             <table style="margin-top:40px"><tr><td style="width:50%"><b>${UI}</b><br>Nombre: ${v(nom)}<br><br><br>Firma: ______________________</td><td><b>Estación de Servicio:</b>${v(noEstacion(d))}<br>Nombre: ${v(vis)}<br><br><br>Firma: ______________________</td></tr></table>`);
 
         // Hojas de pruebas metrológicas (3 lados por hoja)
@@ -385,7 +384,6 @@
                 ${filaEq('Medida Volumétrica:', V)}${filaEq('Termómetro:', I('termometro'))}${filaEq('Cronometro:', I('crono'))}
                 <tr><td colspan="8" style="text-align:left">Volumen Convencional (ml): <b>${v(V.valor_certificado)}</b> &nbsp;&nbsp; Valor de Kc: <b>${v(V.kc)}</b> &nbsp;&nbsp; Valor de α (°C-1 ): <b>${ALFA}</b></td></tr>
                 ${filaEq('Mesa Niveladora:', I('mesa'), false)}${filaEq('Embudo:', I('embudo'), false)}</table>
-            <p>Mantenimiento del Equipo &nbsp; Si <b>X</b> &nbsp; No ___</p>
             <table style="margin-top:36px"><tr>
                 <td style="width:28%"><div class="firma">${v(nom)}<br>FIRMA INSPECTOR</div></td><td style="width:4%"></td>
                 <td style="width:28%"><div class="firma">${v(vis)}<br>NOMBRE Y FIRMA DEL VISITADO</div></td><td style="width:4%"></td>

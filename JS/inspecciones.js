@@ -524,7 +524,7 @@
         $('g-estatus').addEventListener('change', () => {
             if ($('g-estatus').value !== 'terminada' || $('g-hfin').disabled) return;
             if (!$('g-ftermino').value) $('g-ftermino').value = hoyISO();
-            if (!$('g-hfin').value) { $('g-hfin').value = ahoraHHMM(); toast('Se puso la hora de término actual. Ajústala si no es correcta y da Guardar.'); }
+            if (!$('g-hfin').value) { toast('Captura la hora de término real (la anota el inspector, como en el SUDI anterior).', 'warning'); $('g-hfin').focus(); }
             pintarTotal();
         });
         const minutos = () => minutosEntre($('g-fecha').value, $('g-hinicio').value, $('g-ftermino').value, $('g-hfin').value);
@@ -1074,16 +1074,30 @@
                 <div class="flex items-end"><label class="flex items-center gap-2 text-sm text-gray-300 pb-2"><input id="b-tarde" type="checkbox" ${ro} ${i.evidencia_fuera_tiempo || i.evidencias_tarde ? 'checked' : ''} class="accent-yellow-500 w-4 h-4"> Fotos/videos fuera de tiempo</label></div>
                 <div class="col-span-2"><label class="${LB}">Cambios (quién modificó qué)</label><textarea id="b-cambios" rows="2" ${ro} class="${IN}" placeholder="Ej. ROBERTO MODIFICA C.P.">${esc(i.cambios || '')}</textarea></div>
                 <div class="col-span-2"><label class="${LB}">Notas</label><textarea id="b-notas" rows="2" ${ro} class="${IN}">${esc(i.observaciones || '')}</textarea></div>
+                <p id="b-aviso" class="col-span-2 md:col-span-4 text-xs"></p>
                 <p class="col-span-2 md:col-span-4 text-[11px] text-gray-500">Ubicación: ${esc(i.estacion_municipio || '—')} · Tipo de revisión: ${TIPOS[i.tipo] || i.tipo} · Evidencias: ${fmtNum(i.evidencias)}${i.evidencias_tarde ? ` (${i.evidencias_tarde} subidas después del día siguiente)` : ''}</p>
                 ${ro ? '' : `<div class="col-span-2 md:col-span-4 flex justify-end"><button type="submit" class="${BTNY}"><i class="ph ph-floppy-disk"></i> Guardar bitácora</button></div>`}
             </form>`;
-        $('b-ahora')?.addEventListener('click', () => { $('b-fin').value = ahoraHHMM(); });
+        // Hora final: la anota el inspector (igual que en el SUDI anterior); solo se avisa si queda debajo del tiempo de la norma
+        const norma = Number(i.tiempo_norma_min) || 0;
+        const minBit = () => minutosEntre(actual.fecha_inspeccion, $('b-inicio').value, actual.fecha_termino || actual.fecha_inspeccion || hoyISO(), $('b-fin').value);
+        const avisoNorma = () => {
+            const m = minBit(), el = $('b-aviso');
+            if (m == null || !norma) { el.textContent = ''; return; }
+            const bajo = m >= 0 && m < norma;
+            el.className = `col-span-2 md:col-span-4 text-xs ${bajo ? 'text-amber-400' : 'text-gray-500'}`;
+            el.innerHTML = bajo ? `<i class="ph ph-warning"></i> Duración ${fmtNum(m)} min: queda ${fmtNum(norma - m)} min por debajo del tiempo de la norma (${fmtNum(norma)} min, 25 min por manguera). Verifica que la hora final sea la real.` : '';
+        };
+        ['b-inicio', 'b-fin'].forEach((id) => $(id).addEventListener('input', avisoNorma));
+        avisoNorma();
+        $('b-ahora')?.addEventListener('click', () => { $('b-fin').value = ahoraHHMM(); avisoNorma(); });
         $('bit-form').addEventListener('submit', (e) => {
             e.preventDefault();
             // Si no hay fecha de término, se toma la del día de la verificación (o hoy) para que el tiempo total y General queden completos
             const fTerm = actual.fecha_termino || ($('b-fin').value ? (actual.fecha_inspeccion || hoyISO()) : null);
             const m = minutosEntre(actual.fecha_inspeccion, $('b-inicio').value, fTerm, $('b-fin').value);
             if (m != null && m < 0) { toast('La hora final es anterior a la de inicio (revisa la fecha de término en General).', 'error'); return; }
+            if (m != null && norma && m < norma) toast(`Aviso: la duración (${fmtNum(m)} min) queda debajo del tiempo de la norma (${fmtNum(norma)} min).`, 'warning');
             actualizar({
                 hora_inicio: $('b-inicio').value || null, hora_fin: $('b-fin').value || null, fecha_termino: fTerm, tiempo_total_min: m,
                 dictamen_entregado: $('b-fisico').checked, evidencia_fuera_tiempo: $('b-tarde').checked,
@@ -1285,19 +1299,15 @@
             if (e.target.closest('#det-cerrar')) {
                 DB.listar('sudi_scfi_instrumentos', { filtros: { inspeccion_id: actual.id } }).then((xs) => {
                     if (xs.some((x) => x.pruebas?.practica)) { toast('Esta verificación tiene corridas de PRÁCTICA (capacitación): no se puede cerrar. Captura las corridas reales o usa otra verificación.', 'error'); return; }
+                    // Como en el SUDI anterior, la hora final la captura el inspector: no se pone sola al cerrar
+                    if (!actual.hora_inicio || !actual.hora_fin) { toast('Captura la hora de inicio y la hora final reales en Bitácora antes de cerrar.', 'error'); tab('bitacora'); return; }
+                    const norma = Number(actual.tiempo_norma_min) || 0;
+                    const dur = actual.tiempo_total_min ?? minutosEntre(actual.fecha_inspeccion, hhmm(actual.hora_inicio), actual.fecha_termino || actual.fecha_inspeccion, hhmm(actual.hora_fin));
+                    const bajo = dur != null && norma && dur < norma ? ` AVISO: la duración (${fmtNum(dur)} min) queda debajo del tiempo de la norma (${fmtNum(norma)} min).` : '';
                 App.confirmAction({
                     title: 'Cerrar verificación', danger: false, confirmLabel: 'Cerrar',
-                    message: `Se cerrará ${actual.folio}. Ya no se podrán cambiar lados ni bitácora sin que un gerente la reabra. ¿Continuar?`,
-                    onConfirm: () => {
-                        const cambios = { cerrada: true, etapa_final: true };
-                        if (!actual.hora_fin) {
-                            cambios.fecha_termino = actual.fecha_termino || hoyISO();
-                            cambios.hora_fin = ahoraHHMM();
-                            const m = minutosEntre(actual.fecha_inspeccion, hhmm(actual.hora_inicio), cambios.fecha_termino, cambios.hora_fin);
-                            if (m != null && m >= 0) cambios.tiempo_total_min = m;
-                        }
-                        return actualizar(cambios, cambios.hora_fin ? `Verificación cerrada. Hora de término: ${cambios.hora_fin}.` : 'Verificación cerrada.');
-                    },
+                    message: `Se cerrará ${actual.folio} con hora final ${hhmm(actual.hora_fin)}.${bajo} Ya no se podrán cambiar lados ni bitácora sin que un gerente la reabra. ¿Continuar?`,
+                    onConfirm: () => actualizar({ cerrada: true, etapa_final: true }, 'Verificación cerrada.'),
                 });
                 }).catch((err) => toast(err.message, 'error'));
             }

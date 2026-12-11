@@ -34,6 +34,14 @@
     // Fecha/hora local actuales (para la hora de término automática)
     const p2 = (n) => String(n).padStart(2, '0');
     const ahoraHHMM = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+    // Hora final automática = hora real en que el inspector termina (marca verificación final o cierra), solo si aún no tiene
+    function horaFinAuto() {
+        if (actual.hora_fin) return {};
+        const c = { fecha_termino: actual.fecha_termino || hoyISO(), hora_fin: ahoraHHMM() };
+        const m = minutosEntre(actual.fecha_inspeccion, hhmm(actual.hora_inicio), c.fecha_termino, c.hora_fin);
+        if (m != null && m >= 0) c.tiempo_total_min = m;
+        return c;
+    }
     const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 
     const TIPOS = {
@@ -466,7 +474,7 @@
                 <div><label class="${LB}">¿Quién realizó el trabajo?</label><select id="g-realizo" ${ed} class="${IN}">${opcionesUsuarios('—')}</select></div>
                 <div><label class="${LB}">Tipo</label><select id="g-tipo" ${ed} class="${IN}">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
                 <div><label class="${LB}">Equipo patrón</label><select id="g-equipo" ${ed} class="${IN}">${opcionesEquipos()}</select><p id="g-equipo-info" class="text-[11px] mt-1"></p></div>
-                <div><label class="${LB}">Instrumentos (mangueras)</label><input id="g-mangueras" type="number" min="0" ${ed} class="${IN}"></div>
+                <div><label class="${LB}">Instrumentos (mangueras)</label><div class="px-3 py-2 text-sm bg-dark-900/50 border border-dark-700 rounded-lg text-white" title="Se toma de los lados capturados (las mangueras que eligen los inspectores)">${fmtNum(instrumentos)} <span class="text-[11px] text-gray-500">${Number(i.lados_capturados) ? 'según lados capturados' : 'de la estación (aún sin lados)'}</span></div></div>
 
                 <div class="col-span-2 md:col-span-4 mt-1 flex items-center gap-2 text-[11px] font-semibold text-emerald-400"><i class="ph ph-hard-hat"></i> DATOS DE CAMPO (INSPECTOR)</div>
                 <div><label class="${LB}">Inmovilización</label><select id="g-inmov" ${ed} class="${IN}"><option value="no">No</option><option value="si">Sí</option></select></div>
@@ -505,7 +513,7 @@
         $('g-verificar').value = i.verificar_instrumentos || 'todos';
         $('g-lcmin').value = String(i.lc_min ?? -1); $('g-lcmax').value = String(i.lc_max ?? 1);
         $('g-tmin').value = String(i.temp_min ?? 20); $('g-tmax').value = String(i.temp_max ?? 23);
-        $('g-mangueras').value = i.mangueras ?? ''; $('g-precio').value = i.precio_por_manguera ?? ''; $('g-viaticos').value = i.viaticos ?? '';
+        $('g-precio').value = i.precio_por_manguera ?? ''; $('g-viaticos').value = i.viaticos ?? '';
         $('g-estatus').value = i.estatus; $('g-facturacion').value = i.facturacion; $('g-factura').value = i.factura || '';
         $('g-entregado').checked = !!i.dictamen_entregado;
         $('g-equipo').value = equipos.some((e) => e.id === i.equipo_id) ? i.equipo_id : '';
@@ -524,7 +532,7 @@
         $('g-estatus').addEventListener('change', () => {
             if ($('g-estatus').value !== 'terminada' || $('g-hfin').disabled) return;
             if (!$('g-ftermino').value) $('g-ftermino').value = hoyISO();
-            if (!$('g-hfin').value) { toast('Captura la hora de término real (la anota el inspector, como en el SUDI anterior).', 'warning'); $('g-hfin').focus(); }
+            if (!$('g-hfin').value) { $('g-hfin').value = ahoraHHMM(); toast('Se puso la hora de término actual. Ajústala si no es correcta y da Guardar.'); }
             pintarTotal();
         });
         const minutos = () => minutosEntre($('g-fecha').value, $('g-hinicio').value, $('g-ftermino').value, $('g-hfin').value);
@@ -550,7 +558,7 @@
                     equipo_id: $('g-equipo').value || null,
                     fecha_inspeccion: $('g-fecha').value || null, hora_inicio: $('g-hinicio').value || null,
                     fecha_termino: $('g-ftermino').value || null, hora_fin: $('g-hfin').value || null, tiempo_total_min: m,
-                    mangueras: num('g-mangueras'), precio_por_manguera: num('g-precio'),
+                    precio_por_manguera: num('g-precio'),
                     viaticos: num('g-viaticos'), observaciones: $('g-obs').value.trim() || null,
                     inmovilizacion: $('g-inmov').value === 'si', fecha_orden_servicio: $('g-forden').value || null,
                     verificar_instrumentos: $('g-verificar').value,
@@ -889,6 +897,7 @@
         wrap.querySelector('#vf-marcar')?.addEventListener('click', async () => {
             const cambios = { etapa_final: !actual.etapa_final };
             if (actual.estatus === 'programada') cambios.estatus = 'en_proceso';
+            Object.assign(cambios, cambios.etapa_final ? horaFinAuto() : {});
             if (await actualizar(cambios, cambios.etapa_final ? 'Verificación final marcada.' : 'Verificación final desmarcada.')) wrap.remove();
         });
     }
@@ -1033,6 +1042,8 @@
         leerLados();
         const malos = lados.map((l, n) => (!/^[A-Z0-9]{1,3}$/.test(l.lado || '') ? n + 1 : null)).filter(Boolean);
         if (malos.length) { toast(`Revisa el lado de las filas ${malos.join(', ')} (A, B, C…).`, 'error'); return; }
+        const sinFlex = lados.map((l, n) => (!String(l.flexograma || '').trim() ? n + 1 : null)).filter(Boolean);
+        if (sinFlex.length) { toast(`Falta el flexograma en las filas ${sinFlex.join(', ')}. No se puede avanzar sin flexograma${foliosInsp[actual.tipo === 'inicial' ? 'inicial' : 'flexograma']?.length ? '' : ' (el inspector no tiene flexogramas asignados: asígnaselos en Hologramas)'}.`, 'error'); return; }
         const btn = $('l-guardar');
         btn.disabled = true;
         // Respaldo de corridas por disp|lado por si el guardado de lados recrea los registros
@@ -1299,15 +1310,16 @@
             if (e.target.closest('#det-cerrar')) {
                 DB.listar('sudi_scfi_instrumentos', { filtros: { inspeccion_id: actual.id } }).then((xs) => {
                     if (xs.some((x) => x.pruebas?.practica)) { toast('Esta verificación tiene corridas de PRÁCTICA (capacitación): no se puede cerrar. Captura las corridas reales o usa otra verificación.', 'error'); return; }
-                    // Como en el SUDI anterior, la hora final la captura el inspector: no se pone sola al cerrar
-                    if (!actual.hora_inicio || !actual.hora_fin) { toast('Captura la hora de inicio y la hora final reales en Bitácora antes de cerrar.', 'error'); tab('bitacora'); return; }
+                    if (!actual.hora_inicio) { toast('Captura la hora de inicio en Bitácora antes de cerrar.', 'error'); tab('bitacora'); return; }
+                    const auto = horaFinAuto();   // si no hay hora final, se pone la hora real del cierre
+                    const hFin = auto.hora_fin || hhmm(actual.hora_fin);
                     const norma = Number(actual.tiempo_norma_min) || 0;
-                    const dur = actual.tiempo_total_min ?? minutosEntre(actual.fecha_inspeccion, hhmm(actual.hora_inicio), actual.fecha_termino || actual.fecha_inspeccion, hhmm(actual.hora_fin));
+                    const dur = auto.hora_fin ? auto.tiempo_total_min : (actual.tiempo_total_min ?? minutosEntre(actual.fecha_inspeccion, hhmm(actual.hora_inicio), actual.fecha_termino || actual.fecha_inspeccion, hhmm(actual.hora_fin)));
                     const bajo = dur != null && norma && dur < norma ? ` AVISO: la duración (${fmtNum(dur)} min) queda debajo del tiempo de la norma (${fmtNum(norma)} min).` : '';
                 App.confirmAction({
                     title: 'Cerrar verificación', danger: false, confirmLabel: 'Cerrar',
-                    message: `Se cerrará ${actual.folio} con hora final ${hhmm(actual.hora_fin)}.${bajo} Ya no se podrán cambiar lados ni bitácora sin que un gerente la reabra. ¿Continuar?`,
-                    onConfirm: () => actualizar({ cerrada: true, etapa_final: true }, 'Verificación cerrada.'),
+                    message: `Se cerrará ${actual.folio} con hora final ${hFin}${auto.hora_fin ? ' (hora actual)' : ''}.${bajo} Ya no se podrán cambiar lados ni bitácora sin que un gerente la reabra. ¿Continuar?`,
+                    onConfirm: () => actualizar({ cerrada: true, etapa_final: true, ...auto }, auto.hora_fin ? `Verificación cerrada. Hora de término: ${auto.hora_fin}.` : 'Verificación cerrada.'),
                 });
                 }).catch((err) => toast(err.message, 'error'));
             }

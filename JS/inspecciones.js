@@ -493,7 +493,7 @@
                 <div><label class="${LB}">Inmovilización</label><select id="g-inmov" ${ed} class="${IN}"><option value="no">No</option><option value="si">Sí</option></select></div>
                 <div><label class="${LB}">Fecha de orden de servicio</label><input id="g-forden" type="date" ${ed} class="${IN}"></div>
                 <div><label class="${LB}">Verificar instrumentos</label><select id="g-verificar" ${ed} class="${IN}"><option value="todos">Todos</option><option value="seleccionados">Solo los seleccionados</option></select></div>
-                <div></div>
+                <div><label class="${LB}">Temperatura de la prueba (°C)</label><input id="g-tprueba" type="number" step="any" inputmode="decimal" ${ed} class="${IN}" placeholder="La medida en la jarra" title="Temperatura medida en campo: se propone en las corridas de todos los lados (se puede corregir por corrida)"></div>
                 <div><label class="${LB}">LC mínimo (div)</label><select id="g-lcmin" ${ed} class="${IN}">${opcRango(-5, 5, 1)}</select></div>
                 <div><label class="${LB}">LC máximo (div)</label><select id="g-lcmax" ${ed} class="${IN}">${opcRango(-5, 5, 1)}</select></div>
                 <div><label class="${LB}">Temperatura mínima (°C)</label><select id="g-tmin" ${ed} class="${IN}">${opcRango(-10, 50, 1)}</select></div>
@@ -525,6 +525,7 @@
         $('g-inmov').value = i.inmovilizacion ? 'si' : 'no'; $('g-forden').value = i.fecha_orden_servicio || i.fecha_inspeccion || '';
         $('g-verificar').value = i.verificar_instrumentos || 'todos';
         $('g-lcmin').value = String(i.lc_min ?? -1); $('g-lcmax').value = String(i.lc_max ?? 1);
+        $('g-tprueba').value = i.visual?.temp_prueba ?? '';
         $('g-tmin').value = String(i.temp_min ?? 20); $('g-tmax').value = String(i.temp_max ?? 23);
         resumenCampo(i);
         $('g-precio').value = i.precio_por_manguera ?? ''; $('g-viaticos').value = i.viaticos ?? '';
@@ -577,6 +578,7 @@
                     inmovilizacion: $('g-inmov').value === 'si', fecha_orden_servicio: $('g-forden').value || null,
                     verificar_instrumentos: $('g-verificar').value,
                     lc_min: num('g-lcmin'), lc_max: num('g-lcmax'), temp_min: num('g-tmin'), temp_max: num('g-tmax'),
+                    visual: { ...(i.visual || {}), temp_prueba: num('g-tprueba') },
                 });
                 if (cambios.estatus === 'programada' && cambios.hora_inicio) cambios.estatus = 'en_proceso';
             }
@@ -903,7 +905,7 @@
             if (avisoCat) toast(`No se pudo guardar la norma/gastos en el catálogo (${avisoCat}). Pide a un gerente que lo capture.`, 'warning');
             const puntos = {};
             wrap.querySelectorAll('[data-p]').forEach((c) => { puntos[c.dataset.p] = c.checked; });
-            const cambios = { visual: { puntos, guardado: new Date().toISOString() }, etapa_visual: true };
+            const cambios = { visual: { ...(actual.visual || {}), puntos, guardado: new Date().toISOString() }, etapa_visual: true };
             if (actual.estatus === 'programada') cambios.estatus = 'en_proceso';
             const ok = await actualizar(cambios, 'Verificación visual guardada.');
             if (ok) wrap.remove(); else btn.disabled = false;

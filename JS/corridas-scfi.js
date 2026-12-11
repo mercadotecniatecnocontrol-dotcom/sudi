@@ -124,7 +124,7 @@
         // Temperatura inicial: la que ya tenga este lado (si es una sola), o la última usada en esta verificación
         const tempsLado = GASTOS.flatMap(([k]) => ent[k].temp).map(num).filter((x) => x !== null);
         const tempIni = tempsLado.length && tempsLado.every((x) => x === tempsLado[0]) ? tempsLado[0]
-            : !tempsLado.length ? (ULTIMA_TEMP[inspeccion.id] ?? (num(inspeccion.temp_min) !== null && num(inspeccion.temp_min) === num(inspeccion.temp_max) ? num(inspeccion.temp_min) : null)) : null;
+            : !tempsLado.length ? (ULTIMA_TEMP[inspeccion.id] ?? num(inspeccion.visual?.temp_prueba) ?? (num(inspeccion.temp_min) !== null && num(inspeccion.temp_min) === num(inspeccion.temp_max) ? num(inspeccion.temp_min) : null)) : null;
         if (tempIni !== null && !tempsLado.length) GASTOS.forEach(([k]) => { ent[k].temp = [tempIni, tempIni, tempIni]; });
         const txtR = (rr, u) => `${rr[0] ?? '—'} a ${rr[1] ?? '—'}${u}`;
         const dis = soloLectura ? 'disabled' : '';
@@ -142,7 +142,7 @@
                     ${avisoPat ? `<p class="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">${esc(avisoPat)}</p>` : ''}
                     ${hayRango ? `<p class="text-[11px] text-gray-400">Rango esperado · LC: <b class="text-white">${txtR(rng.lc, ' div')}</b> · Temperatura: <b class="text-white">${txtR(rng.temp, ' °C')}</b></p>` : ''}
                     ${soloLectura ? '' : `<div class="flex flex-wrap items-end gap-3 bg-dark-900 border border-dark-700 rounded-xl px-4 py-3">
-                        <div><label class="block text-[11px] text-gray-400 mb-1">Temperatura de la prueba (°C)</label>
+                        <div><label class="block text-[11px] text-gray-400 mb-1">Temperatura de la prueba (°C)${num(inspeccion.visual?.temp_prueba) !== null ? ' · de General' : ''}</label>
                             <input id="c-temp" type="number" step="any" inputmode="decimal" value="${esc(tempIni ?? '')}" class="w-32 px-2 py-2.5 md:py-1.5 text-base md:text-sm text-right bg-dark-800 border border-dark-600 rounded text-white focus:outline-none focus:border-brand-yellow"></div>
                         <p class="text-[11px] text-gray-400 flex-1 min-w-[200px]">Se copia a las 9 corridas de este lado. Si alguna corrida tuvo otra temperatura, corrígela en su renglón (en computadora). Solo captura Lc y T (min) de cada corrida: lo demás se calcula.</p>
                     </div>`}

@@ -185,6 +185,8 @@
     // ---------------------------------------------------------------
     function consulta(q) {
         if (filtros.estatus) q = q.eq('estatus', filtros.estatus);
+        // P-03: los folios no se borran; las canceladas solo se ven en su filtro (o buscando el folio)
+        else if (!filtros.texto.trim()) q = q.neq('estatus', 'cancelada');
         if (filtros.inspector) q = q.or(`inspector_id.eq.${filtros.inspector},realizo_id.eq.${filtros.inspector}`);
         if (filtros.desde) q = q.gte('fecha_inspeccion', filtros.desde);
         if (filtros.hasta) q = q.lte('fecha_inspeccion', filtros.hasta);
@@ -447,8 +449,7 @@
                 ? `<span class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-400 inline-flex items-center gap-1"><i class="ph ph-lock-key"></i> Cerrada ${i.cerrada_en ? new Date(i.cerrada_en).toLocaleDateString('es-MX') : ''}</span>
                    ${DB.puedeEditar() ? '<button type="button" id="det-reabrir" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-400 hover:bg-amber-500/10">Reabrir</button>' : ''}`
                 : (puede ? '<button type="button" id="det-cerrar" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-yellow text-dark-900 inline-flex items-center gap-1"><i class="ph ph-lock-key"></i> Cerrar verificación</button>' : ''))
-            + (DB.puedeEditar() && !i.correo_enviado_en && !i.dictamen_entregado
-                ? '<button type="button" id="det-eliminar" class="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-red-400 hover:bg-red-500/10 inline-flex items-center gap-1"><i class="ph ph-trash"></i> Eliminar verificación</button>' : '');
+;
     }
 
     async function actualizar(cambios, msg) {
@@ -487,6 +488,7 @@
                 <div><label class="${LB}">Equipo patrón</label><select id="g-equipo" ${ed} class="${IN}">${opcionesEquipos()}</select><p id="g-equipo-info" class="text-[11px] mt-1"></p></div>
                 <div><label class="${LB}">Instrumentos (mangueras)</label><div class="px-3 py-2 text-sm bg-dark-900/50 border border-dark-700 rounded-lg text-white" title="Se toma de los lados capturados (las mangueras que eligen los inspectores)">${fmtNum(instrumentos)} <span class="text-[11px] text-gray-500">${Number(i.lados_capturados) ? 'según lados capturados' : 'de la estación (aún sin lados)'}</span></div></div>
 
+                <div id="g-resumen" class="col-span-2 md:col-span-3 bg-dark-900/50 border border-dark-700 rounded-lg px-3 py-2 text-xs text-gray-400"><i class="ph ph-spinner animate-spin"></i> Leyendo lados y hologramas...</div>
                 <div class="col-span-2 md:col-span-4 mt-1 flex items-center gap-2 text-[11px] font-semibold text-emerald-400"><i class="ph ph-hard-hat"></i> DATOS DE CAMPO (INSPECTOR)</div>
                 <div><label class="${LB}">Inmovilización</label><select id="g-inmov" ${ed} class="${IN}"><option value="no">No</option><option value="si">Sí</option></select></div>
                 <div><label class="${LB}">Fecha de orden de servicio</label><input id="g-forden" type="date" ${ed} class="${IN}"></div>
@@ -524,6 +526,7 @@
         $('g-verificar').value = i.verificar_instrumentos || 'todos';
         $('g-lcmin').value = String(i.lc_min ?? -1); $('g-lcmax').value = String(i.lc_max ?? 1);
         $('g-tmin').value = String(i.temp_min ?? 20); $('g-tmax').value = String(i.temp_max ?? 23);
+        resumenCampo(i);
         $('g-precio').value = i.precio_por_manguera ?? ''; $('g-viaticos').value = i.viaticos ?? '';
         $('g-estatus').value = i.estatus; $('g-facturacion').value = i.facturacion; $('g-factura').value = i.factura || '';
         $('g-entregado').checked = !!i.dictamen_entregado;
@@ -580,6 +583,53 @@
             actualizar(cambios, 'Verificación guardada.');
         });
         pintarDatosDictamen().catch((err) => toast(err.message, 'error'));
+    }
+
+    // Resumen de lo capturado en campo: lados, hologramas usados, corridas y LC / temperatura realmente medidos
+    async function resumenCampo(i) {
+        const el = $('g-resumen');
+        try {
+            const [inst, holos] = await Promise.all([
+                DB.listar('sudi_scfi_instrumentos', { select: 'dispensario, lado, pruebas, holograma_id, distintivo_id, precinto_id', filtros: { inspeccion_id: i.id } }),
+                DB.listar('sudi_scfi_hologramas', { select: 'id, tipo', filtros: { inspeccion_id: i.id } }),
+            ]);
+            if (actual?.id !== i.id || !document.body.contains(el)) return;
+            const uniq = (k) => new Set(inst.map((x) => x[k]).filter(Boolean)).size;
+            const disp = new Set(inst.map((x) => x.dispensario).filter((x) => x !== null && x !== '')).size;
+            const lcs = [], temps = [];
+            let conCorridas = 0, practica = 0;
+            inst.forEach((x) => {
+                const p = x.pruebas;
+                if (!p) return;
+                if (p.practica) practica++;
+                let algo = false;
+                ['max', 'med', 'min'].forEach((g) => {
+                    (p[g]?.lc || []).forEach((v) => { if (v !== null && v !== '' && !Number.isNaN(Number(v))) { lcs.push(Number(v)); algo = true; } });
+                    (p[g]?.temp || []).forEach((v) => { if (v !== null && v !== '' && !Number.isNaN(Number(v))) temps.push(Number(v)); });
+                });
+                if (algo || p.origen === 'sudi_anterior') conCorridas++;
+            });
+            const rango = (arr, a, b, u) => {
+                if (!arr.length) return '<span class="text-gray-500">sin capturar</span>';
+                const mn = Math.min(...arr), mx = Math.max(...arr);
+                const fuera = (a !== null && a !== undefined && mn < Number(a)) || (b !== null && b !== undefined && mx > Number(b));
+                return `<b class="${fuera ? 'text-red-400' : 'text-white'}">${fmtNum(mn)} a ${fmtNum(mx)}${u}</b>${fuera ? ' <span class="text-red-400">(fuera del rango esperado)</span>' : ''}`;
+            };
+            const n = inst.length;
+            const item = (k, v) => `<span class="whitespace-nowrap">${k}: <b class="text-white">${v}</b></span>`;
+            el.innerHTML = !n ? '<span class="text-amber-400"><i class="ph ph-warning"></i> Sin lados capturados: captura los lados y hologramas en la pestaña "Lados y hologramas".</span>'
+                : `<div class="flex flex-wrap gap-x-4 gap-y-1">
+                    ${item('Dispensarios', fmtNum(disp))}${item('Lados', fmtNum(n))}
+                    ${item('Flexogramas', `${fmtNum(uniq('holograma_id'))}/${fmtNum(n)}`)}${item('Distintivos', `${fmtNum(uniq('distintivo_id'))}/${fmtNum(n)}`)}${item('Precintos', fmtNum(uniq('precinto_id')))}
+                    ${item('Hologramas ligados', fmtNum(holos.length))}
+                    <span class="whitespace-nowrap">Corridas: <b class="${conCorridas === n ? 'text-emerald-400' : 'text-amber-400'}">${fmtNum(conCorridas)} de ${fmtNum(n)} lados</b></span>
+                   </div>
+                   <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1">
+                    <span>LC medido: ${rango(lcs, i.lc_min, i.lc_max, ' div')}</span>
+                    <span>Temperatura medida: ${rango(temps, i.temp_min, i.temp_max, ' °C')}</span>
+                    ${practica ? `<span class="text-red-400 font-semibold">${fmtNum(practica)} lado(s) con datos de PRÁCTICA</span>` : ''}
+                   </div>`;
+        } catch (err) { el.innerHTML = `<span class="text-red-400">${esc(err.message)}</span>`; }
     }
 
     // ---- Datos para el dictamen (Calidad / Gestoría): visitado y domicilio de la estación ----
@@ -695,7 +745,7 @@
             <div class="overflow-x-auto border border-dark-700 rounded-xl">
                 <table class="w-full text-left min-w-[1400px]">
                     <thead class="bg-dark-900 text-[11px] uppercase text-gray-400"><tr>
-                        ${['#', 'Disp.', 'Lado', 'Combustible', 'Marca', 'Modelo', 'Serie', 'Flexograma', 'Distintivo', 'Precinto', 'Resultado', 'Corridas', ''].map((h) => `<th class="px-2 py-2 font-semibold">${h}</th>`).join('')}
+                        ${['#', 'Disp.', 'Lado', 'Corridas', 'Combustible', 'Marca', 'Modelo', 'Serie', 'Flexograma', 'Distintivo', 'Precinto', 'Resultado', ''].map((h) => `<th class="px-2 py-2 font-semibold">${h}</th>`).join('')}
                     </tr></thead>
                     <tbody>
                         ${lados.length ? lados.map((l, n) => `
@@ -703,6 +753,7 @@
                             <td class="px-2 py-1.5 text-xs text-gray-500">${n + 1}</td>
                             <td class="px-1 w-16"><input ${dis} data-k="dispensario" value="${esc(l.dispensario)}" class="${cel}"></td>
                             <td class="px-1 w-14"><input ${dis} data-k="lado" value="${esc(l.lado)}" maxlength="3" class="${cel} uppercase text-center"></td>
+                            <td class="px-1 w-24 whitespace-nowrap">${botonCorridas(l, n)}</td>
                             <td class="px-1"><input ${dis} data-k="combustible" value="${esc(l.combustible)}" class="${cel}"></td>
                             <td class="px-1"><input ${dis} data-k="marca" value="${esc(l.marca)}" class="${cel}"></td>
                             <td class="px-1 min-w-[170px]"><input ${dis} data-k="modelo" value="${esc(l.modelo)}" title="${esc(l.modelo)}" class="${cel}"></td>
@@ -711,7 +762,6 @@
                             <td class="px-1 w-28"><input ${dis} data-k="distintivo" list="dl-dist" value="${l.distintivo !== '' ? esc(fmtFolio('distintivo', l.distintivo)) : ''}" class="${cel} font-mono"></td>
                             <td class="px-1 w-32"><input ${dis} data-k="precinto" list="dl-prec" value="${l.precinto !== '' ? esc(fmtFolio('precinto', l.precinto)) : ''}" class="${cel} font-mono"></td>
                             <td class="px-1 w-28"><select ${dis} data-k="resultado" class="${cel}"><option value="aprueba" ${l.resultado !== 'rechaza' ? 'selected' : ''}>Aprueba</option><option value="rechaza" ${l.resultado === 'rechaza' ? 'selected' : ''}>Rechaza</option></select></td>
-                            <td class="px-1 w-24">${botonCorridas(l, n)}</td>
                             <td class="px-1 w-8">${ro ? '' : `<button type="button" data-quitar="${n}" class="text-gray-500 hover:text-red-400" title="Quitar"><i class="ph ph-trash"></i></button>`}</td>
                         </tr>`).join('') : '<tr><td colspan="13" class="py-8 text-center text-sm text-gray-500">Sin lados capturados. Usa "Cargar de la estación" o "Agregar lado".</td></tr>'}
                     </tbody>

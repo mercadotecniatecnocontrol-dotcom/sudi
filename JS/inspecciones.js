@@ -122,6 +122,7 @@
                     <div><label class="${LB}">Fecha de inspección *</label><input id="nv-fecha" type="date" class="${IN}"></div>
                     <div><label class="${LB}">Zona del folio *</label><select id="nv-zona" class="${IN}"></select></div>
                     <div class="flex items-end"><label class="flex items-center gap-2 text-sm text-gray-300 pb-2"><input id="nv-af" type="checkbox" class="accent-yellow-500 w-4 h-4"> Alto flujo (folio AF)</label></div>
+                    <div id="nv-lib-wrap" class="col-span-2 hidden"><label class="${LB}">Usar un folio liberado (de una verificación eliminada)</label><select id="nv-liberado" class="${IN}"></select></div>
                 </div>
                 <div><label class="${LB}">Observaciones</label><textarea id="nv-obs" rows="2" class="${IN}"></textarea></div>
                 <p class="text-[11px] text-gray-500">Mangueras, precio por manguera y viáticos se capturan después, en la pestaña General de la verificación.</p>
@@ -268,6 +269,13 @@
         const yy = fecha.slice(2, 4);
         const af = $('nv-af').checked;
         const serie = `${af ? 'AF' : 'DI-CAL'}-${yy}`;
+        // Folios liberados de esta serie (verificaciones eliminadas)
+        const libs = await DB.listar('sudi_folios_liberados', { filtros: { serie }, orden: 'consecutivo' }).catch(() => []);
+        const antes = $('nv-liberado').value;
+        $('nv-liberado').innerHTML = '<option value="">No, usar el siguiente folio</option>' + libs.map((l) => `<option value="${esc(l.folio)}">${esc(l.folio)}</option>`).join('');
+        $('nv-liberado').value = libs.some((l) => l.folio === antes) ? antes : '';
+        $('nv-lib-wrap').classList.toggle('hidden', !libs.length);
+        if ($('nv-liberado').value) { $('nv-folio').textContent = $('nv-liberado').value; return; }
         try {
             const ult = await DB.rpc('sudi_scfi_ultimo_consecutivo', { p_serie: serie });
             const n = (ult || 0) + 1;
@@ -363,6 +371,7 @@
                 tipo: $('nv-tipo').value, fecha_inspeccion: $('nv-fecha').value, zona: $('nv-zona').value,
                 alto_flujo: $('nv-af').checked, dispensarios: est?.numero_dispensarios ?? null,
                 observaciones: $('nv-obs').value.trim() || null,
+                folio_liberado: $('nv-liberado').value || null,
             } });
             App.closeModal('modal-insp-nueva');
             toast(`Verificación creada con folio ${nueva.folio}.`);
@@ -437,7 +446,9 @@
             + (i.cerrada
                 ? `<span class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-400 inline-flex items-center gap-1"><i class="ph ph-lock-key"></i> Cerrada ${i.cerrada_en ? new Date(i.cerrada_en).toLocaleDateString('es-MX') : ''}</span>
                    ${DB.puedeEditar() ? '<button type="button" id="det-reabrir" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-400 hover:bg-amber-500/10">Reabrir</button>' : ''}`
-                : (puede ? '<button type="button" id="det-cerrar" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-yellow text-dark-900 inline-flex items-center gap-1"><i class="ph ph-lock-key"></i> Cerrar verificación</button>' : ''));
+                : (puede ? '<button type="button" id="det-cerrar" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-yellow text-dark-900 inline-flex items-center gap-1"><i class="ph ph-lock-key"></i> Cerrar verificación</button>' : ''))
+            + (DB.puedeEditar() && !i.correo_enviado_en && !i.dictamen_entregado
+                ? '<button type="button" id="det-eliminar" class="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-red-400 hover:bg-red-500/10 inline-flex items-center gap-1"><i class="ph ph-trash"></i> Eliminar verificación</button>' : '');
     }
 
     async function actualizar(cambios, msg) {
@@ -1292,7 +1303,7 @@
                 if (c) elegirCliente(c, est.id); else toast('Esa estación no está ligada a un cliente.', 'warning');
             }
         });
-        ['nv-fecha', 'nv-zona', 'nv-af'].forEach((id) => $(id).addEventListener('change', previewFolio));
+        ['nv-fecha', 'nv-zona', 'nv-af', 'nv-liberado'].forEach((id) => $(id).addEventListener('change', previewFolio));
         $('nv-form').addEventListener('submit', crearVerificacion);
 
         $('det-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
@@ -1324,6 +1335,23 @@
                 }).catch((err) => toast(err.message, 'error'));
             }
             if (e.target.closest('#det-reabrir')) actualizar({ cerrada: false, estatus: 'en_proceso' }, 'Verificación reabierta.');
+            if (e.target.closest('#det-eliminar')) {
+                const folio = actual.folio;
+                App.confirmAction({
+                    title: 'Eliminar verificación', confirmLabel: 'Eliminar',
+                    message: `Se eliminará ${folio} por completo: lados, corridas y evidencias. Los flexogramas, distintivos y precintos regresan al inspector y el folio queda libre para usarse en otra verificación. No se puede deshacer. ¿Continuar?`,
+                    onConfirm: async () => {
+                        try {
+                            const r = await DB.rpc('sudi_scfi_eliminar_inspeccion', { p_id: actual.id, p_motivo: null });
+                            const rutas = (r?.rutas || []).filter(Boolean);
+                            if (rutas.length) await DB.sb.storage.from('sudi-archivos').remove(rutas).catch(() => null);
+                            App.closeModal('modal-insp-detalle');
+                            toast(`Verificación ${folio} eliminada. El folio quedó libre.`);
+                            await cargar();
+                        } catch (err) { toast(err.message, 'error'); }
+                    },
+                });
+            }
         });
         $('cons-form').addEventListener('submit', async (e) => {
             e.preventDefault();

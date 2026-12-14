@@ -1416,7 +1416,7 @@
     enlazar();
     (async () => {
         try { DB = await App.db(); } catch (err) { $('insp-grid').innerHTML = `<p class="text-red-400">${esc(err.message)}</p>`; return; }
-        if (!DB.puedeEditar()) $('btn-nueva-verificacion')?.classList.add('hidden');
+        if (!DB.puedeEditar() && !DB.puedeCrearVerificaciones?.()) $('btn-nueva-verificacion')?.classList.add('hidden');
         if (!DB.esAdmin()) $('btn-consecutivos')?.classList.add('hidden');
         const usuarios = await DB.listar('sudi_usuarios', { select: 'id, nombre_completo, es_inspector, firma_verificador', filtros: { activo: true }, orden: 'nombre_completo' })
             .catch(() => DB.listar('sudi_usuarios', { select: 'id, nombre_completo, es_inspector', filtros: { activo: true }, orden: 'nombre_completo' }).catch(() => []));

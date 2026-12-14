@@ -1,13 +1,15 @@
 /**
  * corridas-scfi.js — Captura de corridas metrológicas por lado (NOM-005-SCFI-2017).
- * 3 gastos (máximo, medio, mínimo) × 3 corridas: Lc, T(min), T(°C) y lectura del dispensario (mL).
+ * 3 gastos (máximo, medio, mínimo) × 3 corridas: Lc, t¼ (s), T(°C) y lectura del dispensario (mL).
  *
- * Cálculo IGUAL al SUDI anterior (comprobado con los dictámenes DI-CAL-26-01-799 y DI-CAL-26-03-788):
+ * Cálculo según PT-01 y la hoja de validación de Dirección (fórmulas excel.xlsx, dic-2026). El SUDI anterior sumaba
+ * Lc·(10·Kc) fuera del Cts, distinto a la fórmula que imprime el propio dictamen: se corrigió a (V20 + Lc·Kc)·Cts.
  *   Cts   = 1 + α(Tmv − 20), α = 0.0000477, Tmv = T(°C) capturada en CADA corrida (temperatura de trabajo de la
  *           medida volumétrica, NOM-005-SCFI-2017 7.2.5.2 y PT-01). Comprobado contra el historial del SUDI anterior.
- *   Vcmv  = V20·Cts + Lc·(10·Kc)          (mL)   Lc en divisiones de 10 mL; Kc = factor del certificado (≈1)
+ *   Vcmv  = (V20 + Lc·Kc)·Cts             (mL)   Lc en divisiones; Kc = mL por división del certificado
  *   E     = I − Vcmv                       (mL)   I = lectura del dispensario
  *   Dif   = I − volumen nominal (20000)    (mL)
+ *   T     = t¼ · 4 / 60                    (min)  t¼ = segundos cronometrados en ¼ de la prueba (PT-01)
  *   qv    = Vcmv / 1000 / T                (L/min)
  *   E.Rep = Emax − Emin de cada gasto (se calcula solo; se compara contra la repetibilidad tolerada)
  *   Se reporta el mayor E.Rep de los tres gastos y el E de mayor valor absoluto.
@@ -33,17 +35,19 @@
         const tA = num(insp.temp_min) ?? 20, tB = num(insp.temp_max) ?? 23;
         const out = {}; let temp = Math.round(rnd(tA, Math.max(tA, tB - 1)));
         GASTOS.forEach(([k]) => {
-            out[k] = { lc: [], t: [], temp: [], lect: [20000, 20000, 20000] };
+            out[k] = { lc: [], t4: [], temp: [], lect: [20000, 20000, 20000] };
             for (let n = 0; n < 3; n++) {
                 out[k].lc.push(Math.round(rnd(lcA, lcB)));
-                out[k].t.push(Number(rnd(...T_PRACTICA[k]).toFixed(2)));
+                out[k].t4.push(Number((rnd(...T_PRACTICA[k]) * 15).toFixed(1)));   // t¼ en segundos
                 if (Math.random() < 0.35 && temp < tB) temp++;
                 out[k].temp.push(temp);
             }
         });
         return out;
     }
-    const CAMPOS = [['lc', 'Lc (div)'], ['t', 'T (min)'], ['temp', 'T (°C)'], ['lect', 'Dispensario (mL)']];
+    const CAMPOS = [['lc', 'Lc (div)'], ['t4', 't¼ (s)'], ['temp', 'T (°C)'], ['lect', 'Dispensario (mL)']];
+    // Corridas guardadas antes con T en minutos: se muestran como t¼ en segundos (T·60/4)
+    const aT4 = (g) => (g.t4 && g.t4.length ? g.t4 : (g.t || []).map((x) => (num(x) === null ? null : Number((num(x) * 15).toFixed(2)))));
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const num = (x) => (x === '' || x === null || x === undefined || !Number.isFinite(Number(x)) ? null : Number(x));
     const r = (x, d) => (x === null ? null : Number(x.toFixed(d)));
@@ -58,10 +62,9 @@
         if (!vol) return null;
         let v20 = num(vol.valor_certificado) ?? num(vol.nominal_ml);
         if (v20 !== null && v20 < 1000) v20 *= 1000;          // capturado en litros → mL
-        // Kc del certificado es un factor (≈1, ej. 0.982 o 1.023). Cada división de la escala vale 10 mL × Kc.
-        // Si alguien capturó directo los mL por división (ej. 10.23), se respeta.
+        // Kc del certificado = mL por división de la escala; entra tal cual en (V20 + Lc·Kc)·Cts (PT-01, hoja de validación)
         const kc = num(vol.kc) ?? 1;
-        const mlDiv = kc > 2 ? kc : 10 * kc;
+        const mlDiv = kc;
         let nominal = num(vol.nominal_ml) ?? 20000;
         if (nominal < 1000) nominal *= 1000;
         // Límites: los del equipo; si no están capturados, los de la NOM con Vn = nominal (L)
@@ -78,12 +81,14 @@
         const nominal = pat?.nominal ?? 20000;
         GASTOS.forEach(([k]) => {
             const g = entrada[k] || {};
-            const vcmv = [], e = [], qv = [], disp = [];
+            const vcmv = [], e = [], qv = [], disp = [], tmin = [];
             for (let n = 0; n < 3; n++) {
-                const lc = num(g.lc?.[n]), t = num(g.t?.[n]), I = num(g.lect?.[n]), T = num(g.temp?.[n]);
+                const lc = num(g.lc?.[n]), tq = num(aT4(g)[n]), I = num(g.lect?.[n]), T = num(g.temp?.[n]);
+                const t = tq !== null ? tq * 4 / 60 : null;              // minutos de la prueba completa
+                tmin.push(t === null ? null : r(t, 4));
                 const cts = T !== null ? 1 + ALFA * (T - 20) : null;   // sin temperatura no se puede corregir el volumen
                 let V = null;
-                if (pat?.v20 !== null && pat?.v20 !== undefined && lc !== null && cts !== null) V = pat.v20 * cts + lc * pat.mlDiv;
+                if (pat?.v20 !== null && pat?.v20 !== undefined && lc !== null && cts !== null) V = (pat.v20 + lc * pat.mlDiv) * cts;
                 const E = V !== null && I !== null ? I - V : null;
                 vcmv.push(r(V, 2)); e.push(r(E, 2)); qv.push(V !== null && t ? r(V / 1000 / t, 2) : null);
                 disp.push(I, I !== null ? r(I - nominal, 2) : null);
@@ -92,7 +97,7 @@
             const ev = e.filter((x) => x !== null);
             const R = ev.length >= 2 ? r(Math.max(...ev) - Math.min(...ev), 2) : null;
             if (R !== null) rs.push(R);
-            out[k] = { lc: (g.lc || []).map(num), t: (g.t || []).map(num), temp: (g.temp || []).map(num), lect: (g.lect || []).map(num), disp, vcmv, e, qv, r: R, rep: [R] };
+            out[k] = { lc: (g.lc || []).map(num), t4: aT4(g).map(num), t: tmin, temp: (g.temp || []).map(num), lect: (g.lect || []).map(num), disp, vcmv, e, qv, r: R, rep: [R] };
         });
         out.e_max = todosE.length ? todosE.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)) : null;
         out.rep_resultado = rs.length ? Math.max(...rs) : null;
@@ -117,7 +122,7 @@
         const ent = {};
         // Valor por default en una captura nueva: lectura del dispensario 20000 mL (editable)
         const nueva = !lado.pruebas;
-        GASTOS.forEach(([k]) => { const g = p0[k] || {}; ent[k] = { lc: g.lc || [], t: g.t || [], temp: g.temp || [], lect: g.lect || (nueva ? [20000, 20000, 20000] : []) }; });
+        GASTOS.forEach(([k]) => { const g = p0[k] || {}; ent[k] = { lc: g.lc || [], t4: aT4(g), temp: g.temp || [], lect: g.lect || (nueva ? [20000, 20000, 20000] : []) }; });
         // Rangos esperados capturados por el inspector en General (solo validan, no generan lecturas)
         const rng = { lc: [num(inspeccion.lc_min), num(inspeccion.lc_max)], temp: [num(inspeccion.temp_min), num(inspeccion.temp_max)] };
         const hayRango = rng.lc.some((x) => x !== null) || rng.temp.some((x) => x !== null);
@@ -144,7 +149,7 @@
                     ${soloLectura ? '' : `<div class="flex flex-wrap items-end gap-3 bg-dark-900 border border-dark-700 rounded-xl px-4 py-3">
                         <div><label class="block text-[11px] text-gray-400 mb-1">Temperatura de la prueba (°C)${num(inspeccion.visual?.temp_prueba) !== null ? ' · de General' : ''}</label>
                             <input id="c-temp" type="number" step="any" inputmode="decimal" value="${esc(tempIni ?? '')}" class="w-32 px-2 py-2.5 md:py-1.5 text-base md:text-sm text-right bg-dark-800 border border-dark-600 rounded text-white focus:outline-none focus:border-brand-yellow"></div>
-                        <p class="text-[11px] text-gray-400 flex-1 min-w-[200px]">Se copia a las 9 corridas de este lado. Si alguna corrida tuvo otra temperatura, corrígela en su renglón (en computadora). Solo captura Lc y T (min) de cada corrida: lo demás se calcula.</p>
+                        <p class="text-[11px] text-gray-400 flex-1 min-w-[200px]">Se copia a las 9 corridas de este lado. Si alguna corrida tuvo otra temperatura, corrígela en su renglón (en computadora). Solo captura Lc y t¼ (segundos de ¼ de la prueba) de cada corrida: lo demás se calcula.</p>
                     </div>`}
                     <div id="c-practica-aviso" class="${lado.pruebas?.practica ? '' : 'hidden'} text-sm font-bold text-red-300 bg-red-600/20 border-2 border-red-500 rounded-xl px-4 py-3">MODO PRÁCTICA (CAPACITACIÓN): estas lecturas son de ejemplo, no medidas. El dictamen sale con la marca "CAPACITACIÓN – SIN VALIDEZ" y esta verificación no se puede cerrar.</div>
                     <p id="c-fuera" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></p>
@@ -160,7 +165,7 @@
                             </tbody>
                         </table>
                     </div>`).join('')}
-                    <p class="text-[11px] text-gray-500">Igual que el SUDI anterior: Vcmv = V20·Cts + Lc·(10·Kc), Cts = 1 + α(T − 20) con la T (°C) de cada corrida, α = ${ALFA}. E = lectura del dispensario − Vcmv. Dif = lectura − 20000. qv = Vcmv / T. E.Rep se calcula solo por gasto. Se reporta el mayor E.Rep de los tres gastos y el E de mayor valor absoluto.</p>
+                    <p class="text-[11px] text-gray-500">PT-01: Vcmv = (V20 + Lc·Kc)·Cts, Cts = 1 + α(T − 20) con la T (°C) de cada corrida, α = ${ALFA}. E = lectura del dispensario − Vcmv. Dif = lectura − 20000. T = t¼ × 4. qv = Vcmv / T. E.Rep se calcula solo por gasto. Se reporta el mayor E.Rep de los tres gastos y el E de mayor valor absoluto.</p>
                 </div>
                 <div class="flex justify-end gap-2 px-5 py-4 border-t border-dark-700">
                     <button type="button" data-c-cerrar class="px-4 py-2 text-sm rounded-lg font-semibold bg-dark-900 border border-dark-700 text-gray-300 hover:text-white">${soloLectura ? 'Cerrar' : 'Cancelar'}</button>

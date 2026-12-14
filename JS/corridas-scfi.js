@@ -235,14 +235,17 @@
             const vis = [...wrap.querySelectorAll('#c-temp, [data-g]')].filter((el) => el.offsetParent !== null && !el.disabled);
             vis[vis.indexOf(e.target) + 1]?.focus();
         });
-        wrap.querySelector('#c-practica')?.addEventListener('click', () => {
+        const regenerar = () => {
             const g = generarPractica(inspeccion);
             wrap.querySelectorAll('[data-g]').forEach((el) => { el.value = g[el.dataset.g][el.dataset.c][Number(el.dataset.n)]; });
             const tg = wrap.querySelector('#c-temp'); if (tg) tg.value = '';
             practica = true; editado = true;
             wrap.querySelector('#c-practica-aviso').classList.remove('hidden');
             refrescar();
-        });
+        };
+        wrap.querySelector('#c-practica')?.addEventListener('click', regenerar);
+        // Como el SUDI anterior: en modo práctica cada vez que se abre salen lecturas nuevas (solo capacitación)
+        if (practica && !historico && !soloLectura) regenerar();
         const cerrar = () => wrap.remove();
         wrap.querySelectorAll('[data-c-cerrar]').forEach((b) => b.addEventListener('click', cerrar));
 
@@ -268,5 +271,5 @@
         });
     }
 
-    window.SUDICorridas = { abrir, calcular, patron, ALFA, TMV };
+    window.SUDICorridas = { abrir, calcular, patron, generarPractica, ALFA, TMV };
 })();

@@ -50,11 +50,14 @@
         const d = new Date(`${f}T12:00:00`); d.setDate(d.getDate() + 1);
         return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
     }
+    // Solo con lados capturados (las mangueras que se verificaron), nunca con el total de la estación.
+    // Si la hora final ya la había puesto el sistema (visual.hora_fin_auto), se vuelve a calcular con las mangueras de hoy.
     function horaFinAuto() {
-        if (actual.hora_fin) return {};
+        if (actual.hora_fin && !actual.visual?.hora_fin_auto) return {};
+        if (!Number(actual.lados_capturados)) return {};
         const f = finPorNorma(actual.fecha_inspeccion, actual.hora_inicio, actual.tiempo_norma_min);
-        if (!f) return {};
-        return { fecha_termino: f.fecha, hora_fin: f.hora, tiempo_total_min: Number(actual.tiempo_norma_min) };
+        if (!f || (hhmm(actual.hora_fin) === f.hora && actual.fecha_termino === f.fecha)) return {};
+        return { fecha_termino: f.fecha, hora_fin: f.hora, tiempo_total_min: Number(actual.tiempo_norma_min), visual: { ...(actual.visual || {}), hora_fin_auto: true } };
     }
     const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 
@@ -1149,11 +1152,19 @@
         const norma = Number(i.tiempo_norma_min) || 0;
         const fFin = () => fechaTermino(actual.fecha_inspeccion, $('b-inicio').value, $('b-fin').value);
         const minBit = () => minutosEntre(actual.fecha_inspeccion, $('b-inicio').value, fFin(), $('b-fin').value);
-        let finAuto = !$('b-fin').value;
-        const calcular = () => { const f = finPorNorma(actual.fecha_inspeccion, $('b-inicio').value, norma); if (f) { $('b-fin').value = f.hora; finAuto = true; } };
-        $('b-inicio').addEventListener('input', () => { if (finAuto) calcular(); });
+        const conLados = Number(i.lados_capturados) > 0;
+        let finAuto = !$('b-fin').value || i.visual?.hora_fin_auto === true;
+        const calcular = () => {
+            if (!conLados) { toast('Primero captura los lados: la hora final se calcula con 25 min por cada manguera verificada.', 'warning'); return; }
+            const f = finPorNorma(actual.fecha_inspeccion, $('b-inicio').value, norma); if (f) { $('b-fin').value = f.hora; finAuto = true; }
+        };
+        $('b-inicio').addEventListener('input', () => { if (finAuto && conLados) calcular(); });
         $('b-fin').addEventListener('input', () => { finAuto = false; });
-        if (finAuto && $('b-inicio').value) calcular();
+        if (finAuto && conLados && $('b-inicio').value && !ro) {
+            const antes = $('b-fin').value; calcular();
+            // La hora la había puesto el sistema con otras mangueras: se guarda ya corregida
+            if (antes && antes !== $('b-fin').value) setTimeout(() => $('bit-form')?.requestSubmit(), 0);
+        }
         const avisoNorma = () => {
             const m = minBit(), el = $('b-aviso');
             if (m == null || !norma) { el.textContent = ''; return; }
@@ -1174,6 +1185,7 @@
                 dictamen_entregado: $('b-fisico').checked, evidencia_fuera_tiempo: $('b-tarde').checked,
                 cambios: $('b-cambios').value.trim() || null, observaciones: $('b-notas').value.trim() || null,
                 estatus: actual.estatus === 'programada' && $('b-inicio').value ? 'en_proceso' : actual.estatus,
+                visual: { ...(actual.visual || {}), hora_fin_auto: finAuto && Boolean($('b-fin').value) },
             }, 'Bitácora guardada.');
         });
     }

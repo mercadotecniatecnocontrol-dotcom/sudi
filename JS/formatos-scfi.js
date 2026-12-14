@@ -70,7 +70,7 @@
         const practica = lados.some((l) => l.pruebas?.practica);   // capacitación: el dictamen sale marcado sin validez
         if (window.SUDICorridas && lados.some((l) => l.pruebas)) {
             const pat = await SUDICorridas.patron(DB, i).catch(() => null);
-            lados.forEach((l) => { if (l.pruebas && l.pruebas.origen !== 'sudi_anterior') l.pruebas = SUDICorridas.calcular(l.pruebas, pat); });   // el historial migrado del SUDI anterior se imprime tal cual
+            lados.forEach((l) => { if (l.pruebas && l.pruebas.origen !== 'sudi_anterior') l.pruebas = SUDICorridas.calcular(l.pruebas.practica && SUDICorridas.generarPractica ? SUDICorridas.generarPractica(i) : l.pruebas, pat); });   // práctica: lecturas nuevas en cada recarga, como el SUDI anterior   // el historial migrado del SUDI anterior se imprime tal cual
         }
         const us = Object.fromEntries((usuarios || []).map((u) => [u.id, u]));
         const inspector = us[i.inspector_id] || us[i.realizo_id] || null;

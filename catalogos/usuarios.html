@@ -142,13 +142,14 @@
                                 <th class="py-4 px-4 font-semibold text-center">Firma verificador</th>
                                 <th class="py-4 px-4 font-semibold">Rol (accesos)</th>
                                 <th class="py-4 px-4 font-semibold text-center">Admin. usuarios</th>
+                                <th class="py-4 px-4 font-semibold text-center">Crea verif.</th>
                                 <th class="py-4 px-4 font-semibold">Estado</th>
                                 <th class="py-4 px-4 font-semibold rounded-tr-xl text-right">Acciones</th>
                                 
                             </tr>
                         </thead>
                         <tbody id="usuarios-tbody">
-                            <tr class="no-clickable empty-state-row"><td colspan="10" class="py-10 text-center text-gray-500">Cargando usuarios…</td></tr>
+                            <tr class="no-clickable empty-state-row"><td colspan="11" class="py-10 text-center text-gray-500">Cargando usuarios…</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -299,7 +300,7 @@
             let miAuthId = null;
             let extra = {};   // es_inspector / firma_verificador de sudi_usuarios, por auth_id y por correo
 
-            const filaMensaje = (txt) => `<tr class="no-clickable empty-state-row"><td colspan="10" class="py-10 text-center text-gray-500">${txt}</td></tr>`;
+            const filaMensaje = (txt) => `<tr class="no-clickable empty-state-row"><td colspan="11" class="py-10 text-center text-gray-500">${txt}</td></tr>`;
             const opcionesRol = (sel) => '<option value="">Sin rol (según perfil)</option>' + roles.filter((r) => r.activo !== false || r.id === sel)
                 .map((r) => `<option value="${esc(r.id)}" ${r.id === sel ? 'selected' : ''}>${esc(r.nombre)}${r.activo === false ? ' (inactivo)' : ''}</option>`).join('');
             const abrir = () => { form.reset(); $('u-rol').innerHTML = opcionesRol(''); modal.classList.remove('hidden'); setTimeout(() => $('u-correo').focus(), 50); };
@@ -347,6 +348,7 @@
                             <select ${sinCuenta ? 'disabled title="Sin cuenta de acceso"' : ''} data-accion-rol data-id="${esc(u.auth_id)}" data-nombre="${esc(nombre)}" class="bg-dark-900 border border-dark-600 rounded-lg px-2 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-brand-yellow max-w-[180px]">${opcionesRol(x.rol_id || '')}</select>
                         </td>
                         <td class="py-4 px-4 text-center">${esYo ? '<span class="text-[10px] text-gray-500">tú</span>' : casilla('gestor_usuarios', Boolean(x.gestor_usuarios), 'Puede crear usuarios y roles')}</td>
+                        <td class="py-4 px-4 text-center">${casilla('crea_verificaciones', Boolean(x.crea_verificaciones), 'Puede crear verificaciones SCFI')}</td>
                         <td class="py-4 px-4">
                             <span class="px-2 py-1 rounded text-xs border font-semibold ${activo ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}">${activo ? 'Activo' : 'Inactivo'}</span>
                         </td>
@@ -440,6 +442,10 @@
                         if (!confirm(on ? `¿Dar a ${nombre} permiso para crear usuarios y roles?` : `¿Quitar a ${nombre} el permiso de administrar usuarios?`)) return;
                         await DB.rpc('sudi_marcar_gestor', { p_auth_id: id, p_valor: on });
                         toast(on ? `${nombre} ya puede administrar usuarios.` : `${nombre} ya no administra usuarios.`);
+                    } else if (accion === 'marca' && btn.dataset.campo === 'crea_verificaciones') {
+                        const on = btn.dataset.valor === '1';
+                        await DB.rpc('sudi_marcar_crea_verificaciones', { p_auth_id: id, p_valor: on });
+                        toast(on ? `${nombre} ya puede crear verificaciones.` : `${nombre} ya no crea verificaciones.`);
                     } else if (accion === 'marca') {
                         const on = btn.dataset.valor === '1';
                         const campo = btn.dataset.campo;

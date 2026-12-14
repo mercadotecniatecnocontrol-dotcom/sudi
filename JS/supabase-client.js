@@ -133,6 +133,8 @@
     }
     function bloqueada(ruta) {
         if (/\/catalogos\/usuarios\.html$/i.test(ruta)) return !esGestor();
+        // Asignar distintivos / flexogramas / precintos: solo administrador o gerente (los inspectores no lo ven)
+        if (/\/hologramas\/asignar_/i.test(ruta) && !perfilEdita()) return true;
         if (!rol) return false;
         const sec = SECCIONES.find((x) => x.ruta.test(ruta));
         if (sec) return !MODULOS.some((m) => m.clave.startsWith(sec.prefijo) && permiso(m.clave) !== 'ninguno');

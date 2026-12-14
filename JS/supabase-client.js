@@ -353,6 +353,8 @@
         MODULOS: MODULOS.map(({ clave, nombre }) => ({ clave, nombre })),
         // Sin argumento: el módulo de la página actual
         puedeEditar: (modulo) => perfilEdita() && permiso(modulo || moduloDe(window.location.pathname)) === 'editar',
+        // Permiso especial: técnicos que pueden abrir verificaciones SCFI (casilla "Crea verif." en Usuarios)
+        puedeCrearVerificaciones: () => perfilEdita() || perfil?.crea_verificaciones === true,
         permiso: (modulo) => permiso(modulo || moduloDe(window.location.pathname)),
         esAdmin: () => perfil?.perfil === 'administrador',
         esGestor,

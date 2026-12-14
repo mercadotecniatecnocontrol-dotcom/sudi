@@ -169,7 +169,7 @@
                 </div>
                 <div class="flex justify-end gap-2 px-5 py-4 border-t border-dark-700">
                     <button type="button" data-c-cerrar class="px-4 py-2 text-sm rounded-lg font-semibold bg-dark-900 border border-dark-700 text-gray-300 hover:text-white">${soloLectura ? 'Cerrar' : 'Cancelar'}</button>
-                    ${soloLectura ? '' : '<button type="button" id="c-practica" class="mr-auto px-4 py-2 text-sm rounded-lg font-semibold bg-red-600/20 border border-red-500/60 text-red-300 hover:bg-red-600/30 inline-flex items-center gap-2" title="Solo para capacitación: llena lecturas de ejemplo"><i class="ph ph-graduation-cap"></i> Datos de práctica</button>'}
+                    ${soloLectura ? '' : '<button type="button" id="c-practica" class="mr-auto px-4 py-2 text-sm rounded-lg font-semibold bg-red-600/20 border border-red-500/60 text-red-300 hover:bg-red-600/30 inline-flex items-center gap-2" title="Solo para capacitación: llena lecturas de ejemplo"><i class="ph ph-graduation-cap"></i> Generar datos P</button>'}
                     ${soloLectura ? '' : '<button type="button" id="c-guardar" class="px-4 py-2 text-sm rounded-lg font-semibold bg-brand-yellow text-dark-900 hover:bg-yellow-400 inline-flex items-center gap-2"><i class="ph ph-floppy-disk"></i> Guardar corridas</button>'}
                 </div>
             </div>`;

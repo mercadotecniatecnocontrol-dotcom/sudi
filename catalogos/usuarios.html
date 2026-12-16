@@ -353,7 +353,7 @@
                             <span class="px-2 py-1 rounded text-xs border font-semibold ${activo ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}">${activo ? 'Activo' : 'Inactivo'}</span>
                         </td>
                         <td class="py-4 px-4 text-right whitespace-nowrap">
-                            ${sinCuenta ? '<span class="text-[11px] text-gray-500">Solo consulta</span>' : `<button type="button" data-accion="password" data-id="${esc(u.auth_id)}" data-nombre="${esc(nombre)}" class="px-3 py-1.5 rounded-lg border border-dark-600 text-xs text-gray-300 hover:text-brand-yellow hover:border-brand-yellow/50 transition-colors" title="Cambiar contraseña"><i class="ph ph-key"></i></button>
+                            ${sinCuenta ? `<button type="button" data-dar-acceso="${esc(nombre)}" data-inspector="${x.es_inspector ? '1' : ''}" data-firma="${x.firma_verificador ? '1' : ''}" class="px-3 py-1.5 rounded-lg border border-brand-yellow/50 text-xs font-semibold text-brand-yellow hover:bg-brand-yellow/10 transition-colors" title="Crear su cuenta de acceso sin duplicarlo">Dar acceso</button>` : `<button type="button" data-accion="password" data-id="${esc(u.auth_id)}" data-nombre="${esc(nombre)}" class="px-3 py-1.5 rounded-lg border border-dark-600 text-xs text-gray-300 hover:text-brand-yellow hover:border-brand-yellow/50 transition-colors" title="Cambiar contraseña"><i class="ph ph-key"></i></button>
                             ${esYo ? '' : `<button type="button" data-accion="activo" data-id="${esc(u.auth_id)}" data-activo="${activo ? '0' : '1'}" data-nombre="${esc(nombre)}" class="ml-2 px-3 py-1.5 rounded-lg border border-dark-600 text-xs ${activo ? 'text-red-400 hover:border-red-500/50' : 'text-emerald-400 hover:border-emerald-500/50'} transition-colors">${activo ? 'Desactivar' : 'Activar'}</button>`}`}
                         </td>
                     </tr>`;
@@ -423,6 +423,21 @@
                     btnGuardar.disabled = false;
                     btnGuardar.classList.remove('opacity-60');
                 }
+            });
+
+            // Verificador importado del SUDI anterior sin cuenta: se abre el alta con su nombre; al guardar se le liga la cuenta (no se duplica)
+            tbody.addEventListener('click', (e) => {
+                const b = e.target.closest('button[data-dar-acceso]');
+                if (!b) return;
+                e.stopPropagation();
+                abrir();
+                const p = b.dataset.darAcceso.trim().split(/\s+/);
+                const [nom, seg, pat, mat] = p.length >= 4 ? [p[0], p.slice(1, p.length - 2).join(' '), p[p.length - 2], p[p.length - 1]]
+                    : p.length === 3 ? [p[0], '', p[1], p[2]] : [p[0], '', p[1] || '', ''];
+                $('u-nombre').value = nom; $('u-segundo').value = seg; $('u-paterno').value = pat; $('u-materno').value = mat;
+                $('u-perfil').value = 'tecnico_verificador';
+                $('u-inspector').checked = !!b.dataset.inspector; $('u-firma').checked = !!b.dataset.firma;
+                toast(`Escribe el correo y la contraseña de ${b.dataset.darAcceso}. Se le liga la cuenta a su registro actual.`, 'info');
             });
 
             tbody.addEventListener('click', async (e) => {

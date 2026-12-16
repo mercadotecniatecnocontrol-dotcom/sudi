@@ -26,7 +26,7 @@
         alto_flujo: { label: 'Alto flujo', clase: 'text-purple-400',  chip: 'bg-purple-500/10 text-purple-400 border-purple-500/30' },
         danado:     { label: 'Dañado',     clase: 'text-red-400',     chip: 'bg-red-500/10 text-red-400 border-red-500/30' },
     };
-    const HOLO_COLS = 'id, tipo, folio, estado, inspector_id, asignado_en, usado_en, dictamen_ref, fecha_dictamen, notas, nota_adicional, par_folio, compra_id, inspector:sudi_usuarios(nombre_completo)';
+    const HOLO_COLS = 'id, tipo, folio, estado, inspector_id, asignado_en, usado_en, dictamen_ref, fecha_dictamen, notas, nota_adicional, par_folio, compra_id, devuelto_en, devuelto_de, inspector:sudi_usuarios(nombre_completo)';
 
     // ---------------------------------------------------------------
     // Utilidades
@@ -437,11 +437,15 @@
                     if (data.length < 1000) break;
                 }
                 if (!todas.length) { toast('No hay folios para el reporte.', 'warning'); return; }
+                // Devoluciones al almacén: quién lo regresó y cuándo (se registra desde el 16-dic-2026)
+                const { data: us } = await DB.sb.from('sudi_usuarios').select('id, nombre_completo');
+                const nom = Object.fromEntries((us || []).map((u) => [u.id, u.nombre_completo]));
                 descargarCSV(`${tipo}_${filtroEstado || 'todos'}_${hoy()}.csv`,
-                    ['Folio', 'Estado', 'Inspector', 'Fecha asignación', 'Dictamen', 'Fecha dictamen', 'Pareja', 'Notas'],
+                    ['Folio', 'Estado', 'Inspector', 'Fecha asignación', 'Dictamen', 'Fecha dictamen', 'Pareja', 'Devuelto al almacén', 'Fecha devolución', 'Devuelto por', 'Notas'],
                     todas.map((h) => [fmtFolio(tipo, h.folio), ESTADOS[h.estado]?.label || h.estado, h.inspector?.nombre_completo || '',
                         h.asignado_en ? h.asignado_en.slice(0, 10) : '', h.dictamen_ref || '', h.fecha_dictamen || '',
-                        h.par_folio ? fmtFolio(tipo === 'distintivo' ? 'flexograma' : 'distintivo', h.par_folio) : '', h.notas || '']));
+                        h.par_folio ? fmtFolio(tipo === 'distintivo' ? 'flexograma' : 'distintivo', h.par_folio) : '',
+                        h.devuelto_en ? 'Sí' : 'No', h.devuelto_en ? h.devuelto_en.slice(0, 10) : '', h.devuelto_de ? (nom[h.devuelto_de] || '') : '', h.notas || '']));
                 toast(`Reporte con ${fmtNum(todas.length)} folios descargado.`);
             } catch (err) { toast(err.message, 'error'); } finally { btn.disabled = false; }
         }
@@ -530,7 +534,13 @@
 
         modal('modal-asg-detalle', 'Inspector', 'ph-user', `
             <div id="asgd-metricas" class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-5"></div>
-            <h4 class="text-sm font-bold text-white mb-2">Folios por usar (asignados)</h4>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h4 class="text-sm font-bold text-white">Folios por usar (asignados)</h4>
+                <div id="asgd-masivo" class="hidden flex items-center gap-3">
+                    <label class="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" id="asgd-todos" class="accent-amber-400"> Seleccionar todos</label>
+                    <button type="button" id="asgd-devolver-sel" disabled class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 disabled:opacity-40">Devolver seleccionados</button>
+                </div>
+            </div>
             <div id="asgd-rangos" class="space-y-2"></div>`, 'max-w-2xl');
 
         modal('modal-asg-asignar', 'Asignar', 'ph-user-plus', `
@@ -626,15 +636,54 @@
                 const edita = DB.puedeEditar();
                 $('asgd-rangos').innerHTML = rs.length ? rs.map((r) => `
                     <div class="flex items-center justify-between gap-3 bg-dark-900 border border-dark-700 rounded-lg px-4 py-2">
-                        <span class="font-mono text-sm text-white">${esc(fmtFolio(tipo, r.del))}${r.al !== r.del ? ` – ${esc(fmtFolio(tipo, r.al))}` : ''}</span>
+                        ${edita ? `<input type="checkbox" data-sel-rango="${r.del}:${r.al}" data-n="${r.al - r.del + 1}" class="accent-amber-400">` : ''}
+                        <span class="font-mono text-sm text-white mr-auto">${esc(fmtFolio(tipo, r.del))}${r.al !== r.del ? ` – ${esc(fmtFolio(tipo, r.al))}` : ''}</span>
                         <span class="text-xs text-gray-400">${fmtNum(r.al - r.del + 1)} folio(s)</span>
                         ${edita ? `<button type="button" data-devolver="${r.del}:${r.al}" class="text-xs font-semibold text-amber-400 hover:underline">Devolver al almacén</button>` : ''}
                     </div>`).join('')
                     : '<p class="text-sm text-gray-500 bg-dark-900 border border-dashed border-dark-700 rounded-lg p-4 text-center">No tiene folios pendientes por usar.</p>';
+                $('asgd-masivo').classList.toggle('hidden', !(edita && rs.length));
+                $('asgd-todos').checked = false; marcarSel();
             } catch (err) {
                 $('asgd-rangos').innerHTML = `<p class="text-sm text-red-400">${esc(err.message)}</p>`;
             }
         }
+
+        // Devolver varios rangos a la vez
+        const selRangos = () => [...$('asgd-rangos').querySelectorAll('[data-sel-rango]:checked')];
+        function marcarSel() {
+            const s = selRangos(), n = s.reduce((t, x) => t + Number(x.dataset.n), 0);
+            $('asgd-devolver-sel').disabled = !s.length;
+            $('asgd-devolver-sel').textContent = s.length ? `Devolver seleccionados (${fmtNum(n)})` : 'Devolver seleccionados';
+        }
+        $('asgd-rangos').addEventListener('change', (e) => { if (e.target.matches('[data-sel-rango]')) marcarSel(); });
+        $('asgd-todos').addEventListener('change', (e) => {
+            $('asgd-rangos').querySelectorAll('[data-sel-rango]').forEach((c) => { c.checked = e.target.checked; });
+            marcarSel();
+        });
+        $('asgd-devolver-sel').addEventListener('click', () => {
+            const s = selRangos();
+            if (!s.length || !actual) return;
+            const n = s.reduce((t, x) => t + Number(x.dataset.n), 0);
+            App.confirmAction({
+                title: 'Devolver folios',
+                message: `¿Regresar al almacén ${fmtNum(n)} folio(s) (${s.length} rango(s)) de ${actual.inspector}?`,
+                confirmLabel: 'Devolver',
+                danger: false,
+                onConfirm: async () => {
+                    let total = 0;
+                    try {
+                        for (const c of s) {
+                            const [del, al] = c.dataset.selRango.split(':').map(Number);
+                            total += await DB.rpc('sudi_scfi_devolver_rango', { p_tipo: tipo, p_del: del, p_al: al, p_inspector: actual.inspector_id });
+                        }
+                        toast(`${fmtNum(total)} folio(s) devueltos al almacén.`);
+                    } catch (err) { toast(err.message, 'error'); }
+                    await cargar();
+                    abrirDetalle(actual.inspector_id);
+                },
+            });
+        });
 
         $('asgd-rangos').addEventListener('click', (e) => {
             const b = e.target.closest('[data-devolver]');

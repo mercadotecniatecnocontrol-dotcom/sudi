@@ -119,7 +119,7 @@
         ['No. estación de servicio', (r) => r.numero_estacion || r.permiso, null, true],
         ['Lado', (r) => r.lado, null, true],
         ['Tipo de combustible', (r) => r.combustible, null, true],
-        ['Numero de precinto', (r) => r.precinto_folio ?? ''],
+        ['Numero de precinto', (r) => (r.precinto_folio ? `U${r.precinto_folio}` : '')],   // la EMA pide la U al inicio
     ];
     const COLS = PANTALLA === 'bombas' ? COL_BOMBAS : COL_PROFECO;
     const valorVista = (c, r) => { const v = (c[2] || c[1])(r); return v instanceof Date ? fechaDMY(v.toISOString()) : v; };
@@ -184,6 +184,12 @@
                 filas.push(...data);
                 if (data.length < 1000) break;
             }
+            // "¿Quién realizó el trabajo?": si es inspector, va en Inspectores (no como personal de apoyo)
+            const { data: us } = await DB.sb.from('sudi_usuarios').select('nombre_completo, es_inspector').eq('es_inspector', true);
+            const insp = new Set((us || []).map((u) => String(u.nombre_completo || '').trim().toUpperCase()));
+            filas.forEach((r) => {
+                if (r.personal_apoyo && insp.has(String(r.personal_apoyo).trim().toUpperCase())) { r.inspector = r.personal_apoyo; r.personal_apoyo = null; }
+            });
             pagina = 1;
             pintar();
         } catch (err) {

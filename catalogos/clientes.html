@@ -419,6 +419,7 @@
                         <i class="ph ph-gas-pump text-3xl text-gray-500"></i>
                         <p class="text-gray-300 font-medium">Primero guarda el cliente.</p>
                         <p class="text-gray-500 text-sm">Al guardarlo, esta pestaña se habilita para agregarle sus estaciones.</p>
+                        <button type="button" id="est-guardar-cliente" class="mt-3 px-5 py-2.5 rounded-xl bg-brand-yellow text-dark-900 text-sm font-bold hover:bg-yellow-400 transition-colors">Guardar cliente y agregar estación</button>
                     </div>
 
                     <div id="est-panel" class="space-y-6">
@@ -468,7 +469,7 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">Colonia</label>
-                                    <input type="text" id="est-colonia" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow">
+                                    <input type="text" id="est-colonia" list="est-colonias" autocomplete="off" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">Municipio</label>
@@ -480,7 +481,9 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">Código postal</label>
-                                    <input type="text" id="est-cp" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow">
+                                    <input type="text" id="est-cp" inputmode="numeric" maxlength="5" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="Llena colonia, municipio y estado">
+                                    <label class="flex items-center gap-2 mt-1.5 text-[11px] text-gray-400"><input type="checkbox" id="est-cp-na" class="accent-yellow-500"> No aplica / no está en el catálogo</label>
+                                    <p id="est-cp-info" class="text-[11px] mt-1"></p>
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">Latitud</label>
@@ -883,9 +886,9 @@
                     pintarEstaciones();
 
                     if (esNuevo) {
-                        toast('Cliente guardado. Ahora agrega sus estaciones.');
+                        toast('Cliente guardado. Ahora captura su estación.');
                         abrirTab('tab-estaciones');
-                        $('est-buscar').focus();
+                        abrirFormEst(null);   // sin tener que buscar el cliente ni la estación
                     } else {
                         toast('Cliente actualizado.');
                     }
@@ -898,6 +901,7 @@
                 }
             }
             $('cli-guardar').addEventListener('click', guardarCliente);
+            $('est-guardar-cliente').addEventListener('click', guardarCliente);
 
             // ----------------------------------------------------------
             // Estaciones del cliente
@@ -1031,10 +1035,37 @@
                 $('est-lng').value = est?.lng ?? '';
                 if (!est && !$('est-estado').value) $('est-estado').value = 'Chihuahua';
                 document.querySelectorAll('.est-input').forEach((el) => el.classList.remove('border-red-500'));
+                $('est-cp-na').checked = false; $('est-cp-info').textContent = '';
                 $('est-form').classList.remove('hidden');
                 $('est-nombre').focus();
             }
             function cerrarFormEst() { estEditando = null; $('est-form').classList.add('hidden'); }
+
+            // Código postal → catálogo SEPOMEX (tabla sudi_codigos_postales). "No aplica" deja capturar a mano.
+            const dlCol = document.createElement('datalist'); dlCol.id = 'est-colonias'; document.body.appendChild(dlCol);
+            async function buscarCP() {
+                const cp = $('est-cp').value.replace(/\D/g, '');
+                const info = $('est-cp-info');
+                dlCol.innerHTML = '';
+                if ($('est-cp-na').checked || cp.length !== 5) { info.textContent = ''; return; }
+                info.className = 'text-[11px] mt-1 text-gray-400'; info.textContent = 'Buscando código postal...';
+                const { data, error } = await DB.sb.from('sudi_codigos_postales').select('estado, municipio, colonias').eq('cp', cp).maybeSingle();
+                if (error || !data) {
+                    info.className = 'text-[11px] mt-1 text-amber-400';
+                    info.textContent = error ? 'No se pudo consultar el catálogo de códigos postales.' : 'Ese código postal no está en el catálogo SEPOMEX. Captura los datos a mano o marca "No aplica".';
+                    return;
+                }
+                const cols = String(data.colonias || '').split('|').filter(Boolean);
+                dlCol.innerHTML = cols.map((c) => `<option value="${esc(c)}"></option>`).join('');
+                $('est-municipio').value = data.municipio || '';
+                $('est-estado').value = data.estado || '';
+                if (cols.length === 1 || !cols.some((c) => norm(c) === norm($('est-colonia').value))) $('est-colonia').value = cols.length === 1 ? cols[0] : '';
+                info.className = 'text-[11px] mt-1 text-emerald-400';
+                info.textContent = cols.length > 1 ? `${data.municipio}, ${data.estado}. Elige la colonia (${cols.length} en este CP).` : `${data.municipio}, ${data.estado}.`;
+                if (cols.length > 1 && !$('est-colonia').value) $('est-colonia').focus();
+            }
+            $('est-cp').addEventListener('input', () => { if ($('est-cp').value.replace(/\D/g, '').length === 5) buscarCP(); else { $('est-cp-info').textContent = ''; dlCol.innerHTML = ''; } });
+            $('est-cp-na').addEventListener('change', buscarCP);
             $('est-nueva-btn').addEventListener('click', () => {
                 abrirFormEst(null);
                 const q = $('est-buscar').value.trim();

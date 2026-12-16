@@ -77,6 +77,7 @@
         cols: [
             ['Folio', (i) => i.folio], ['Entregado', (i) => siNo(i.dictamen_entregado)], ['Fecha', (i) => dmy(i.fecha_inspeccion)],
             ['Empresa', (i) => primero(i.razon_social, i.cliente_comercial)], ['PL de estación', (i) => i.permiso], ['Estación', (i) => i.estacion_nombre],
+            ['Lugar', (i) => [i.estacion_municipio, i.estacion_estado].filter(Boolean).join(', ')], ['Tipo / periodo', (i) => TIPOS[i.tipo] || i.tipo || ''],
             ['Mangueras', mangueras], ['Precio por manguera', (i) => money(i.precio_por_manguera)], ['Importe', (i) => money(importe(i))],
             ['Viáticos', (i) => money(i.viaticos)], ['Facturación', (i) => i.facturacion], ['Factura', (i) => i.factura], ['Inspector', (i) => primero(i.realizo, i.inspector)],
         ],

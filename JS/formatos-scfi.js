@@ -1,7 +1,7 @@
 /**
  * formatos-scfi.js — Formatos imprimibles (PDF) de una verificación SCFI.
- *   · Solicitud de servicio  FT-01-01-2
- *   · Dictamen de inspección FT-01-03 rev 3
+ *   · Solicitud de servicio  FT-01-01 Revisión 5
+ *   · Dictamen de inspección FT-02-02-03 Revisión 5
  * Se abre en una pestaña nueva lista para "Guardar como PDF" (Ctrl+P).
  * Lee: sudi_v_scfi_insp_lista, sudi_scfi_inspecciones, estaciones_servicio, clientes_catalogo,
  *      sudi_scfi_instrumentos, sudi_scfi_hologramas, sudi_usuarios, sudi_scfi_equipos (instrumentos patrón).
@@ -157,7 +157,7 @@
     const logos = () => `<div class="logos"><img src="${LOGO.JOMAR}" alt="JOMAR"><img src="${LOGO.EMA}" alt="ema"><img src="${LOGO.UVIM}" alt="UVIM" style="height:60px"></div>`;
 
     // ---------------------------------------------------------------
-    // Solicitud de servicio FT-01-01-2
+    // Solicitud de servicio FT-01-01 Revisión 5
     // ---------------------------------------------------------------
     function solicitud(d) {
         const { i, est, cli, lados } = d;
@@ -222,23 +222,23 @@
                 <tr><td style="width:10%;border-right:0">Nombre:</td><td style="border-left:0">${v(visitado(d))}</td><td style="width:10%;border-right:0">Nombre:</td><td style="border-left:0">${v(nombreInspector(d))}</td></tr>
                 <tr><td style="border-right:0">Fecha:</td><td style="border-left:0">${fecha(i.fecha_inspeccion)}</td><td style="border-right:0">Fecha:</td><td style="border-left:0">${fecha(i.fecha_inspeccion)}</td></tr>
             </table>
-            <p style="margin:2px 0">FT-01-01-2</p>
+            <p style="margin:2px 0">FT-01-01 Revisión 5</p>
         </div>`;
         return documento(`Solicitud ${i.folio}`, cuerpo, avisos, `Solicitud_numero_${i.folio}`);
     }
 
     // ---------------------------------------------------------------
-    // Dictamen de inspección FT-01-03 rev 3
+    // Dictamen de inspección FT-02-02-03 Revisión 5
     // ---------------------------------------------------------------
     function encabezado(d, n, total) {
         const { i } = d;
-        return `<table style="margin-bottom:4px"><tr><td class="gris" style="width:33%;font-size:10px">Folio No.: ${v(i.folio)}</td><td class="c bold" style="font-size:17px">DICTAMEN DE INSPECCIÓN</td><td class="r gris" style="width:33%;font-size:10px">FT-01-03 rev 3</td></tr></table>
+        return `<table style="margin-bottom:4px"><tr><td class="gris" style="width:33%;font-size:10px">Folio No.: ${v(i.folio)}</td><td class="c bold" style="font-size:17px">DICTAMEN DE INSPECCIÓN</td><td class="r gris" style="width:33%;font-size:10px">FT-02-02-03 Revisión 5</td></tr></table>
             <table class="gold"><tr>
                 <td style="width:26%">Los resultados de la inspección se relacionan exclusivamente con la solicitud del servicio y el Dictamen Folio:</td>
                 <td>${v(i.folio)}</td><td>Fecha:</td><td>${fecha(i.fecha_inspeccion)}</td><td>Hoja:</td><td>${n}/${total}</td><td>No. Estación</td><td>${v(noEstacion(d))}</td><td>${v(permiso(d))}</td>
             </tr></table>`;
     }
-    const pieDict = () => `<div class="pie"><div>FT-01-03-3<br><br><span class="azul">Teléfono: ${TEL_PIE}</span></div><div style="max-width:55%">El presente documento no se reproducirá sin omitir nada, sin la aprobación de la unidad de Inspección y el Cliente.<br><br><span class="azul" style="float:right">${MAIL_UI}</span></div></div>`;
+    const pieDict = () => `<div class="pie"><div>FT-02-02-03 Revisión 5<br><br><span class="azul">Teléfono: ${TEL_PIE}</span></div><div style="max-width:55%">El presente documento no se reproducirá sin omitir nada, sin la aprobación de la unidad de Inspección y el Cliente.<br><br><span class="azul" style="float:right">${MAIL_UI}</span></div></div>`;
 
     function instPatron(eq, clave) { return eq?.instrumentos?.[clave] || null; }
     // Límites de la NOM cuando el equipo no los trae capturados (Vn en litros; ver Observaciones de la hoja 3).

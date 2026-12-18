@@ -1,6 +1,6 @@
 /**
  * formatos-scfi.js — Formatos imprimibles (PDF) de una verificación SCFI.
- *   · Solicitud de servicio  FT-01-01 Revisión 5
+ *   · Solicitud de servicio  FT-02-01-03 Revisión 5
  *   · Dictamen de inspección FT-02-02-03 Revisión 5
  * Se abre en una pestaña nueva lista para "Guardar como PDF" (Ctrl+P).
  * Lee: sudi_v_scfi_insp_lista, sudi_scfi_inspecciones, estaciones_servicio, clientes_catalogo,
@@ -157,7 +157,7 @@
     const logos = () => `<div class="logos"><img src="${LOGO.JOMAR}" alt="JOMAR"><img src="${LOGO.EMA}" alt="ema"><img src="${LOGO.UVIM}" alt="UVIM" style="height:60px"></div>`;
 
     // ---------------------------------------------------------------
-    // Solicitud de servicio FT-01-01 Revisión 5
+    // Solicitud de servicio FT-02-01-03 Revisión 5
     // ---------------------------------------------------------------
     function solicitud(d) {
         const { i, est, cli, lados } = d;
@@ -222,7 +222,7 @@
                 <tr><td style="width:10%;border-right:0">Nombre:</td><td style="border-left:0">${v(visitado(d))}</td><td style="width:10%;border-right:0">Nombre:</td><td style="border-left:0">${v(nombreInspector(d))}</td></tr>
                 <tr><td style="border-right:0">Fecha:</td><td style="border-left:0">${fecha(i.fecha_inspeccion)}</td><td style="border-right:0">Fecha:</td><td style="border-left:0">${fecha(i.fecha_inspeccion)}</td></tr>
             </table>
-            <p style="margin:2px 0">FT-01-01 Revisión 5</p>
+            <p style="margin:2px 0">FT-02-01-03 Revisión 5</p>
         </div>`;
         return documento(`Solicitud ${i.folio}`, cuerpo, avisos, `Solicitud_numero_${i.folio}`);
     }

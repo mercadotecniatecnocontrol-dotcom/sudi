@@ -1,11 +1,10 @@
 /**
  * formatos-asea.js — Formatos imprimibles (PDF) de una inspección ASEA (NOM-005-ASEA-2016),
  * iguales a los del SUDI anterior:
- *   · plan            Plan de inspección            FT-01-01 REV 1
- *   · solicitud       Solicitud de servicios         FT-01-01 REV 1
+ *   · plan            Plan de inspección            FT-01-01 Rev. 1
+ *   · solicitud       Solicitud de servicios         FT-01-01 Rev. 1
  *   · checklist       Lista de inspección (checklist de requerimientos)
- *   · dictamen        Dictamen técnico               FT-02-04 Rev. 0
- *   · acta            Acta de inspección             FT-02-03 Rev. 0
+ *   · dictamen / acta / lista: el código depende de la etapa (ver FT, abajo)
  *   · completa        Verificación completa (todos los requerimientos con resultado)
  *   · incumplimientos Verificación: solo los requerimientos que NO cumplen
  * Se abre en una pestaña nueva lista para "Descargar PDF" o imprimir.
@@ -28,6 +27,14 @@
     const OLD_SUDI = 'https://sudi.jomarverifica.com.mx/';
     const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
     const ETAPA = { OP: 'Operación y mantenimiento', D: 'Diseño', C: 'Construcción' };
+    // Códigos de formato por etapa (Calidad, dic-2026). La orden de servicio y el plan son FT-01-01 Rev. 1 en todas.
+    const FT_ORDEN = 'FT-01-01 Rev. 1';
+    const FT = {
+        D: { lista: 'FT-01-02 Rev. 0', acta: 'FT-01-03 Rev. 0', dictamen: 'FT-01-04 Rev. 0' },
+        C: { lista: 'FT-01-05 Rev. 0', acta: 'FT-01-06 Rev. 0', dictamen: 'FT-01-07 Rev. 0' },
+        OP: { lista: 'FT-02-02 Rev. 1', acta: 'FT-02-03 Rev. 0', dictamen: 'FT-02-04 Rev. 0' },
+    };
+    const ft = (t, doc) => (FT[t] || FT.OP)[doc];
     const ETAPA_MAY = { OP: 'OPERACIÓN Y MANTENIMIENTO', D: 'DISEÑO', C: 'CONSTRUCCIÓN' };
     const CAPITULOS = { OP: 'los capítulos 7 y 8', D: 'el capítulo 5', C: 'el capítulo 6' };
     const PROC = {
@@ -258,7 +265,7 @@
                 <td class="c" style="width:50%;height:95px;vertical-align:top">Firma de Aceptación por el Solicitante.<div style="height:62px"></div><span class="firma">${esc(solicitante(d))}</span></td>
                 <td class="c" style="vertical-align:top">Unidad de inspección acreditada.<div style="height:62px"></div><span class="firma">${esc(d.verNombre)}</span></td>
             </tr></table>
-            <div class="pie izq">FT-01-01 REV 1</div>
+            <div class="pie izq">${FT_ORDEN}</div>
         </div>`;
         return documento(`Plan de inspección ${o.folio}`, cuerpo, avisosBase(d), `orden_de_servicio_${o.folio}`);
     }
@@ -320,7 +327,7 @@
                 <td class="c" style="vertical-align:top">${UI}</td></tr>
                 <tr><td>Nombre: ${esc(solicitante(d).toUpperCase())}</td><td>Nombre: ${esc(d.verNombre.toUpperCase())}</td></tr>
             </table>
-            <div class="pie izq">FT-01-01 REV 1</div>
+            <div class="pie izq">${FT_ORDEN}</div>
         </div>`;
         return documento(`Solicitud ${o.folio}`, cuerpo, avisosBase(d), `solicitud_servicio_${o.folio}`);
     }
@@ -354,7 +361,7 @@
             <div class="gris-bg c bold" style="font-size:13px">Resultado de la inspección</div>
             <table class="b" style="font-size:9.5px"><tr><td style="border:none"></td><td style="border:none">Fecha de inspección</td><td style="border:none">Hora de inicio</td><td style="border:none">Hora de fin</td></tr>${fila(0)}${fila(1)}${fila(2)}</table>
             <div style="position:absolute;bottom:14mm;left:0;right:0">${nota}</div>
-            <div class="pie">FT-02-04 Rev. 0 (Pág. 1 de Pág. 2)</div></div>`;
+            <div class="pie">${ft(tipoV(d), 'dictamen')} (Pág. 1 de Pág. 2)</div></div>`;
         const p2 = `<div class="page">${enc('Acreditación y ')}
             <div style="font-size:9.5px;line-height:1.35">Una vez realizada la Evaluación de la Conformidad, se hace constar que la instalación:<br>
                 Nombre o Razón social: ${esc(razon(d))}<br>Domicilio: ${esc(domFiscal(d))}<br>Ubicación de proyecto/instalación: ${esc(domEstacion(d))}<br>Número de permiso CRE: ${esc(permiso(d))}
@@ -371,7 +378,7 @@
             <div class="gris-bg c bold">Representante legal del Regulado</div>
             <div class="c" style="height:80px;display:flex;align-items:flex-end;justify-content:center"><span class="firma" style="min-width:30%">${esc(solicitante(d).toUpperCase())}<br>${esc(solicitanteId(d))}</span></div>
             ${nota}
-            <div class="pie">FT-02-04 Rev. 0 (Pág. 2 de Pág. 2)</div></div>`;
+            <div class="pie">${ft(tipoV(d), 'dictamen')} (Pág. 2 de Pág. 2)</div></div>`;
         const av = avisosBase(d);
         if (!o.fecha_emision) av.push('Falta la fecha de emisión (pestaña Configurar); se usó la fecha de fin.');
         if (o.cumple === null || o.cumple === undefined) av.push('La inspección no tiene resultado (Cumple / No cumple); se imprimió como Cumple.');
@@ -388,7 +395,7 @@
         const sol = solicitante(d);
         const ver = d.verNombre.toUpperCase();
         const total = 4;
-        const pie = (n) => `<div class="pie">FT-02-03 Rev. 0 (Pág. ${n} de Pág. ${total})</div>`;
+        const pie = (n) => `<div class="pie">${ft(t, 'acta')} (Pág. ${n} de Pág. ${total})</div>`;
         const p1 = `<div class="page">${enc}
             <h3 style="font-size:12.5px;margin-top:16px">ACTA DE INSPECCIÓN</h3>
             <h3 style="font-size:12.5px;margin:12px 0 8px">Etapa de ${esc(ETAPA[t])}</h3>
@@ -469,6 +476,7 @@
             <table style="margin-top:28px;font-size:9.5px"><tr>
                 <td class="c" style="height:70px;vertical-align:bottom;width:50%"><span class="firma">${esc(d.verNombre.toUpperCase())}<br>Inspector</span></td>
                 <td class="c" style="vertical-align:bottom"><span class="firma">${esc(solicitante(d).toUpperCase())}<br>${esc(cargoSol(d))}</span></td></tr></table>
+            <div style="text-align:right;font-size:11px;margin-top:10px">${ft(t, 'lista')}</div>
         </div>`;
         const av = avisosBase(d);
         if (!d.reqs.length) av.push('No hay catálogo de requerimientos para este tipo de inspección.');

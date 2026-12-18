@@ -1268,7 +1268,7 @@
                     <div class="flex items-center gap-3"><i class="ph ph-printer text-2xl text-brand-yellow"></i>
                         <div><p class="text-white font-semibold">Generar formatos</p><p class="text-xs text-gray-500">Se abren en otra pestaña listos para imprimir o guardar en PDF</p></div></div>
                     <div class="flex flex-wrap gap-2">
-                        <button type="button" data-formato="solicitud" class="${BTN2}"><i class="ph ph-file-text"></i> Solicitud FT-01-01 Rev. 5</button>
+                        <button type="button" data-formato="solicitud" class="${BTN2}"><i class="ph ph-file-text"></i> Solicitud FT-02-01-03 Rev. 5</button>
                         <button type="button" data-formato="dictamen" class="${BTNY}"><i class="ph ph-file-pdf"></i> Dictamen FT-02-02-03 Rev. 5</button>
                     </div>
                 </div>

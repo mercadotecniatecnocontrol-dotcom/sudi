@@ -487,11 +487,12 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">Latitud</label>
-                                    <input type="text" id="est-lat" inputmode="decimal" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="28.6353">
+                                    <input type="text" id="est-lat" inputmode="decimal" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="Ej. 28.6353">
+                                    <p class="text-[11px] mt-1 text-gray-500">Puedes pegar aquí las dos coordenadas de Google Maps. Las UTM se calculan solas.</p>
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">Longitud</label>
-                                    <input type="text" id="est-lng" inputmode="decimal" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="-106.0889">
+                                    <input type="text" id="est-lng" inputmode="decimal" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="Ej. -106.0889">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">RFC de la estación</label>
@@ -499,19 +500,19 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">UTM-X</label>
-                                    <input type="text" id="est-utm-x" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="">
+                                    <input type="text" id="est-utm-x" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="Se calcula sola">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">UTM-Y</label>
-                                    <input type="text" id="est-utm-y" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="">
+                                    <input type="text" id="est-utm-y" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="Se calcula sola">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">Hemisferio</label>
-                                    <input type="text" id="est-hemisferio" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="N">
+                                    <input type="text" id="est-hemisferio" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="Se calcula sola">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5">Zona UTM</label>
-                                    <input type="text" id="est-zona-utm" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="13">
+                                    <input type="text" id="est-zona-utm" class="est-input w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-brand-yellow" placeholder="Se calcula sola">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-400 mb-1.5"># Dispensarios</label>
@@ -1035,10 +1036,49 @@
                 $('est-lng').value = est?.lng ?? '';
                 if (!est && !$('est-estado').value) $('est-estado').value = 'Chihuahua';
                 document.querySelectorAll('.est-input').forEach((el) => el.classList.remove('border-red-500'));
+                llenarUTM(true);
                 $('est-cp-na').checked = false; $('est-cp-info').textContent = '';
                 $('est-form').classList.remove('hidden');
                 $('est-nombre').focus();
             }
+            // Latitud/longitud → UTM-X, UTM-Y, hemisferio y zona (misma fórmula que JS/reportes-scfi.js)
+            function utm(lat, lng) {
+                if (lat == null || lng == null || lat === '' || lng === '') return null;
+                lat = Number(lat); lng = Number(lng);
+                if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+                const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996;
+                const e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+                const zona = Math.floor((lng + 180) / 6) + 1;
+                const lon0 = ((zona - 1) * 6 - 180 + 3) * Math.PI / 180;
+                const phi = lat * Math.PI / 180, lam = lng * Math.PI / 180;
+                const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2);
+                const T = Math.tan(phi) ** 2, C = ep2 * Math.cos(phi) ** 2, A = Math.cos(phi) * (lam - lon0);
+                const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi
+                    - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi)
+                    + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi)
+                    - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+                const este = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T ** 2 + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+                let norte = k0 * (M + N * Math.tan(phi) * (A ** 2 / 2 + (5 - T + 9 * C + 4 * C ** 2) * A ** 4 / 24
+                    + (61 - 58 * T + T ** 2 + 600 * C - 330 * ep2) * A ** 6 / 720));
+                if (lat < 0) norte += 10000000;
+                return { norte: Math.round(norte * 100) / 100, este: Math.round(este * 100) / 100, zona, hemisferio: lat >= 0 ? 'N' : 'S' };
+            }
+            function llenarUTM(soloVacios) {
+                const lat = $('est-lat').value.trim(), lng = $('est-lng').value.trim();
+                if (!lat || !lng || Math.abs(Number(lat)) > 84 || Math.abs(Number(lng)) > 180) return;
+                const u = utm(lat, lng);
+                if (!u) return;
+                const v = { 'est-utm-x': u.este.toFixed(1), 'est-utm-y': u.norte.toFixed(1), 'est-hemisferio': u.hemisferio, 'est-zona-utm': String(u.zona) };
+                if (soloVacios && Object.keys(v).some((id) => $(id).value.trim())) return;   // no tocar lo ya capturado
+                Object.entries(v).forEach(([id, x]) => { $(id).value = x; });
+            }
+            ['est-lat', 'est-lng'].forEach((id) => $(id).addEventListener('input', () => {
+                // Coordenadas pegadas juntas desde Google Maps: "28.6353, -106.0889"
+                const par = $(id).value.match(/^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$/);
+                if (par) { $('est-lat').value = par[1]; $('est-lng').value = par[2]; }
+                llenarUTM(false);
+            }));
+
             function cerrarFormEst() { estEditando = null; $('est-form').classList.add('hidden'); }
 
             // Código postal → catálogo SEPOMEX (tabla sudi_codigos_postales). "No aplica" deja capturar a mano.
@@ -1114,6 +1154,7 @@
 
                 const btn = $('est-guardar');
                 btn.disabled = true;
+                let nueva = null;
                 try {
                     if (estEditando) {
                         await DB.actualizar('estaciones_servicio', estEditando.id, datos);
@@ -1127,7 +1168,7 @@
                             toast('Ese permiso ya existe en el catálogo. Vincúlala desde la lista de resultados.', 'warning');
                             return;
                         }
-                        await DB.crear('estaciones_servicio', {
+                        nueva = await DB.crear('estaciones_servicio', {
                             ...datos,
                             id: nuevoId(),
                             nombre: datos.nombre_comercial,
@@ -1138,12 +1179,13 @@
                             fuente_datos: 'SUDI',
                             creado_en: new Date().toISOString(),
                         });
-                        toast('Estación registrada y vinculada al cliente.');
+                        toast('Estación registrada. Ahora captura sus dispensarios.');
                     }
                     cerrarFormEst();
                     await cargarEstaciones();
                     pintar();
                     pintarEstaciones();
+                    if (nueva?.id) abrirDispensarios(nueva);   // sigue directo con los dispensarios
                 } catch (err) {
                     toast(`No se pudo guardar la estación: ${err.message}`, 'error');
                 } finally {
@@ -1210,6 +1252,24 @@
             }
 
             const GASTOS_PRESET = [[27, 227], [5, 100], [3.8, 38], [6, 60], [19, 225], [23, 227], [6, 45], [1.1, 72]];   // los del SUDI anterior
+            // Tiempos 1/4T que el SUDI anterior ponía con cada gasto predefinido (tomados de los dispensarios migrados).
+            // Orden: mín, med y máx de 10 L; mín, med y máx de 20 L. 1.1–72 no tenía tiempos en el sistema anterior.
+            const T_CLAVES = ['min_10', 'med_10', 'max_10', 'min_20', 'med_20', 'max_20'];
+            const TIEMPOS_PRESET = {
+                '27|227': [[3, 5], [2, 4], [1, 3], [6, 8], [4, 6], [2, 4]],
+                '5|100': [[7, 9], [4, 6], [2, 4], [14, 16], [8, 10], [4, 6]],
+                '3.8|38': [[8, 10], [6, 8], [4, 6], [16, 18], [12, 14], [8, 10]],
+                '6|60': [[0, 0], [0, 0], [0, 0], [13, 16], [10, 12], [7, 9]],
+                '19|225': [[0, 0], [0, 0], [0, 0], [8, 10], [5, 7], [2, 4]],
+                '23|227': [[0, 0], [0, 0], [0, 0], [7, 9], [4, 6], [2, 4]],
+                '6|45': [[0, 0], [0, 0], [0, 0], [13, 16], [11, 13], [8, 10]],
+            };
+            function llenarTiempos(card, mn, mx, soloVacios) {
+                const t = TIEMPOS_PRESET[`${Number(mn)}|${Number(mx)}`];
+                const inputs = [...card.querySelectorAll('[data-t]')];
+                if (soloVacios && (!t || inputs.some((el) => el.value !== ''))) return;
+                inputs.forEach((el) => { const [k, i] = el.dataset.t.split(':'); el.value = t ? t[T_CLAVES.indexOf(k)][Number(i)] : ''; });
+            }
             function htmlManguera(m, di, mi, ro) {
                 return `
                     <div class="flex items-center gap-2" data-mi="${mi}" data-mid="${esc(m.id || '')}">
@@ -1329,6 +1389,7 @@
                     marca: ultimo?.marca || '', modelo: ultimo?.modelo || '', serie: '',
                     numero_aprobacion: ultimo?.numero_aprobacion || '', anio_aprobacion: ultimo?.anio_aprobacion || '',
                     gasto_min: ultimo?.gasto_min ?? '', gasto_max: ultimo?.gasto_max ?? '', norma: ultimo?.norma || '',
+                    tiempos: ultimo?.tiempos ? JSON.parse(JSON.stringify(ultimo.tiempos)) : null,
                     mangueras: ultimo ? ultimo.mangueras.map((m) => ({ lado: m.lado, combustible: m.combustible }))
                         : [{ lado: 'A', combustible: '' }, { lado: 'B', combustible: '' }],
                 });
@@ -1346,6 +1407,7 @@
                 card.querySelector('[data-f="gasto_min"]').value = mn;
                 card.querySelector('[data-f="gasto_max"]').value = mx;
                 card.querySelector('[data-relacion]').innerHTML = relacionGastos({ gasto_min: mn, gasto_max: mx });
+                llenarTiempos(card, mn, mx, false);
             });
 
             $('disp-lista').addEventListener('input', (e) => {
@@ -1353,6 +1415,13 @@
                 const card = e.target.closest('[data-di]');
                 const val = (f) => card.querySelector(`[data-f="${f}"]`).value;
                 card.querySelector('[data-relacion]').innerHTML = relacionGastos({ gasto_min: val('gasto_min'), gasto_max: val('gasto_max') });
+            });
+            // Gastos escritos a mano: al salir del campo se llenan los tiempos si están vacíos
+            $('disp-lista').addEventListener('change', (e) => {
+                if (!e.target.matches('[data-f="gasto_min"], [data-f="gasto_max"]')) return;
+                const card = e.target.closest('[data-di]');
+                const val = (f) => card.querySelector(`[data-f="${f}"]`).value;
+                llenarTiempos(card, val('gasto_min'), val('gasto_max'), true);
             });
 
             $('disp-lista').addEventListener('click', (e) => {
